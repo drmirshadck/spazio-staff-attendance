@@ -39,6 +39,25 @@ async function doInstall() {
   document.body.appendChild(box);
 }
 
+// Spazio chime
+const soundOn = () => { try { return localStorage.getItem("spazioSound") !== "off"; } catch (_) { return true; } };
+let chimeAudio = null;
+function playChime() {
+  if (!soundOn()) return;
+  try {
+    if (!chimeAudio) { chimeAudio = new Audio("assets/chime.mp3"); chimeAudio.preload = "auto"; }
+    chimeAudio.currentTime = 0;
+    chimeAudio.volume = 0.8;
+    chimeAudio.play().catch(() => {});
+  } catch (_) {}
+}
+// unlock sound on the first touch, so later chimes are allowed
+document.addEventListener("pointerdown", () => {
+  if (chimeAudio) return;
+  try { chimeAudio = new Audio("assets/chime.mp3"); chimeAudio.preload = "auto"; chimeAudio.volume = 0; chimeAudio.play().then(() => { chimeAudio.pause(); chimeAudio.currentTime = 0; chimeAudio.volume = 0.8; }).catch(() => {}); } catch (_) {}
+}, { once: true });
+if ("serviceWorker" in navigator) navigator.serviceWorker.addEventListener("message", (e) => { if (e.data && e.data.chime) playChime(); });
+
 function toast(msg, bad = false) {
   const t = document.getElementById("toast");
   t.textContent = msg;
@@ -165,7 +184,7 @@ async function doPunch(btn) {
     let face = null;
     if (settings?.face_required) {
       if (msg) msg.textContent = "Opening the camera…";
-      const { liveFace } = await import("./face.js?v=202612091034");
+      const { liveFace } = await import("./face.js?v=202612091038");
       face = await liveFace();
     }
     const field = document.getElementById("fieldMode")?.checked;
@@ -179,6 +198,7 @@ async function doPunch(btn) {
       action: "punch", response, kind: btn.dataset.kind, mode: field ? "field" : "office", note,
       lat: pos?.lat, lng: pos?.lng, accuracy: pos?.accuracy, face,
     });
+    playChime();
     toast(`${r.kind === "in" ? "Checked in" : "Checked out"} at ${fmtTime(r.at)}${r.flag ? " (noted for the office)" : ""}`);
     renderTab();
   } catch (e) {
@@ -458,6 +478,9 @@ async function viewProfile(v) {
     <div class="log"><span>Birthday</span><b>${me.birthday ? niceDay(me.birthday) : "-"}</b></div>
     <div class="log"><span>Email</span><b>${esc(me.email || "")}</b></div>
   </div>
+  <div class="sect">Sound</div>
+  <div class="card"><label class="chk" style="margin:0"><input type="checkbox" id="soundOn" ${soundOn() ? "checked" : ""}> <span><b>Spazio chime</b><br><span class="muted">Plays when you check in or out, and when a notice arrives while the app is open.</span></span></label>
+    <button class="btn ghost small" data-a="test-chime" style="margin-top:10px">Play the chime</button></div>
   <div class="sect">Phone alerts</div>
   <div class="card"><p class="muted" style="margin-top:0">${on ? "Notifications are on for this phone." : "Get a reminder if you forget to check in or out, and see notices from the office."}</p>
     <button class="btn full" data-a="enable-push">${on ? "Send me a test" : "Turn on notifications"}</button></div>`;
@@ -940,7 +963,7 @@ document.addEventListener("click", async (e) => {
       renderTab();
     }
     else if (a === "reg-face") {
-      const { registerFace } = await import("./face.js?v=202612091034");
+      const { registerFace } = await import("./face.js?v=202612091038");
       const { list } = await registerFace(el.dataset.name);
       const del = await sb.from("face_templates").delete().eq("staff_id", el.dataset.id);
       if (del.error) throw del.error;
@@ -949,7 +972,7 @@ document.addEventListener("click", async (e) => {
       toast("Face registered");
       renderTab();
     } else if (a === "self-face") {
-      const { registerFace } = await import("./face.js?v=202612091034");
+      const { registerFace } = await import("./face.js?v=202612091038");
       const { list, photo } = await registerFace("");
       const ins = await sb.from("face_templates").insert(list.map((d, i) => ({ staff_id: me.id, descriptor: d, approved: false, photo: i === 0 ? photo : null })));
       if (ins.error) throw ins.error;
@@ -1040,6 +1063,9 @@ document.addEventListener("click", async (e) => {
       const { data, error } = await sb.storage.from("notices").createSignedUrl(el.dataset.path, 300);
       if (error) throw error;
       window.open(data.signedUrl, "_blank");
+    } else if (a === "test-chime") {
+      const was = soundOn(); try { localStorage.setItem("spazioSound", "on"); } catch (_) {}
+      playChime(); if (!was) try { localStorage.setItem("spazioSound", "off"); } catch (_) {}
     } else if (a === "open-doc") {
       const { data, error } = await sb.storage.from("documents").createSignedUrl(el.dataset.path, 300);
       if (error) throw error;
@@ -1207,6 +1233,7 @@ document.addEventListener("change", async (e) => {
     } catch (err) { toast(err.message, true); }
     return;
   }
+  if (e.target.id === "soundOn") { try { localStorage.setItem("spazioSound", e.target.checked ? "on" : "off"); } catch (_) {} if (e.target.checked) playChime(); return; }
   if (e.target.id === "meMonth") { meMonth = e.target.value || null; renderTab(); return; }
   if (e.target.id === "fieldMode") { document.getElementById("fieldNote").style.display = e.target.checked ? "block" : "none"; return; }
   const off = e.target.closest(".days .off");

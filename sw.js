@@ -7,9 +7,14 @@ self.addEventListener("fetch", () => {});
 self.addEventListener("push", (e) => {
   let d = {};
   try { d = e.data ? e.data.json() : {}; } catch (_) {}
-  e.waitUntil(self.registration.showNotification(d.title || "Spazio Staff", {
-    body: d.body || "", icon: "assets/icon-192.png", badge: "assets/favicon.png", data: { url: d.url || "./" },
-  }));
+  e.waitUntil((async () => {
+    // if the app is open on screen, ask it to play the Spazio chime
+    const open = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    open.forEach((c) => { if (c.visibilityState === "visible") c.postMessage({ chime: true }); });
+    await self.registration.showNotification(d.title || "Spazio Staff", {
+      body: d.body || "", icon: "assets/icon-192.png", badge: "assets/favicon.png", data: { url: d.url || "./" },
+    });
+  })());
 });
 self.addEventListener("notificationclick", (e) => {
   e.notification.close();
