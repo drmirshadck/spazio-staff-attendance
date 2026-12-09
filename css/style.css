@@ -141,3 +141,40 @@ header.top .hr{display:flex;gap:8px;align-items:center}
 #inst{position:fixed;inset:0;z-index:80;background:#000a;display:flex;align-items:flex-end;justify-content:center;padding:16px}
 .inst-card{background:var(--card);border:1px solid var(--line);border-radius:24px;padding:22px;width:100%;max-width:420px}
 .inst-card ol{padding-left:20px;line-height:1.7}
+
+/* ---------- sub page header ---------- */
+header.top.sub{display:grid;grid-template-columns:90px 1fr 90px;align-items:center;padding-top:16px}
+header.top.sub .backbtn{justify-self:start;background:var(--card);border:1px solid var(--line);color:var(--gold);border-radius:999px;padding:8px 14px;font-size:14px;font-weight:600;cursor:pointer}
+header.top.sub .ptitle{text-align:center;font-weight:700;font-size:17px;letter-spacing:-.01em}
+body{padding-bottom:40px}
+
+/* ---------- 3D shining tiles (like iPhone home screen) ---------- */
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:14px;perspective:900px}
+.tile{all:unset;display:block;position:relative;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation;
+  animation:tile-in .6s cubic-bezier(.2,.8,.2,1) both,tile-float 6s ease-in-out infinite;animation-delay:calc(var(--i)*70ms),calc(var(--i)*-.9s)}
+.tile .face{--rx:0deg;--ry:0deg;--mx:50%;--my:30%;position:relative;display:flex;flex-direction:column;gap:4px;min-height:132px;padding:16px 14px 14px;border-radius:26px;overflow:hidden;
+  background:
+    radial-gradient(120% 90% at var(--mx) var(--my),rgba(245,197,66,.22),transparent 55%),
+    linear-gradient(155deg,#26262b 0%,#16161a 55%,#101013 100%);
+  border:1px solid rgba(255,255,255,.09);
+  box-shadow:0 1px 0 rgba(255,255,255,.14) inset,0 -18px 30px rgba(0,0,0,.35) inset,0 18px 30px -12px rgba(0,0,0,.7),0 0 0 1px rgba(245,197,66,.06);
+  transform:rotateX(var(--rx)) rotateY(var(--ry));transform-style:preserve-3d;transition:transform .25s ease,box-shadow .25s ease}
+.tile .face.hot{transition:transform .05s linear;box-shadow:0 1px 0 rgba(255,255,255,.2) inset,0 -18px 30px rgba(0,0,0,.35) inset,0 26px 40px -14px rgba(245,197,66,.35),0 0 0 1px rgba(245,197,66,.3)}
+.tile:active .face{transform:rotateX(var(--rx)) rotateY(var(--ry)) scale(.96)}
+.tile .ico{width:46px;height:46px;border-radius:15px;display:grid;place-items:center;margin-bottom:10px;transform:translateZ(34px);
+  background:linear-gradient(160deg,#ffe08a 0%,#f5c542 45%,#c99410 100%);
+  box-shadow:0 1px 0 rgba(255,255,255,.65) inset,0 -6px 10px rgba(120,80,0,.35) inset,0 10px 16px -4px rgba(245,197,66,.45)}
+.tile .ico svg{width:24px;height:24px;stroke:#1a1403;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.tile b{font-size:16px;letter-spacing:-.01em;transform:translateZ(22px);color:var(--text)}
+.tile .sub{font-size:12px;color:var(--muted);transform:translateZ(14px)}
+.tile .badge{position:absolute;top:12px;right:12px;min-width:22px;height:22px;padding:0 6px;border-radius:11px;background:#ff453a;color:#fff;font:700 12px/22px system-ui,sans-serif;text-align:center;font-style:normal;transform:translateZ(40px);box-shadow:0 4px 10px rgba(255,69,58,.5)}
+/* moving shine */
+.tile .shine{position:absolute;inset:0;pointer-events:none;border-radius:inherit;overflow:hidden}
+.tile .shine::before{content:"";position:absolute;top:-30%;bottom:-30%;width:42%;left:-60%;transform:skewX(-20deg);
+  background:linear-gradient(90deg,transparent,rgba(255,255,255,.28),transparent);animation:tile-shine 5.5s ease-in-out infinite;animation-delay:calc(var(--i)*.45s)}
+.tile .shine::after{content:"";position:absolute;left:0;right:0;top:0;height:46%;border-radius:inherit;background:linear-gradient(180deg,rgba(255,255,255,.12),transparent)}
+@keyframes tile-shine{0%,55%{left:-60%}85%,100%{left:130%}}
+@keyframes tile-in{from{opacity:0;transform:translateY(22px) scale(.92)}to{opacity:1;transform:none}}
+@keyframes tile-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
+@media (prefers-reduced-motion:reduce){.tile,.tile .shine::before{animation:none}}
+textarea{width:100%;padding:13px 14px;border:1px solid var(--line);border-radius:14px;background:#101012;color:var(--text)}

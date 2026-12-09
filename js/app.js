@@ -8,7 +8,7 @@ const app = document.getElementById("app");
 
 let me = null;
 let settings = null;
-let tab = "today";
+let tab = "home";
 let openStaffId = null;
 let map = null;
 let meMonth = null;
@@ -99,6 +99,12 @@ const ICON = {
   report: '<svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6zM14 3v5h5M9 13h6M9 17h6"/></svg>',
   settings: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',
   me: '<svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.6"/><path d="M4.5 20.5c.8-4 3.8-6 7.5-6s6.7 2 7.5 6"/></svg>',
+  bell: '<svg viewBox="0 0 24 24"><path d="M6 17V11a6 6 0 0 1 12 0v6l1.5 2h-15zM10 21a2 2 0 0 0 4 0"/></svg>',
+  doc: '<svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6zM14 3v5h5M9 13h6M9 17h4"/></svg>',
+  sun: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4"/></svg>',
+  cal: '<svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M8 3v4M16 3v4M3.5 10h17"/></svg>',
+  fix: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2M4 4l3 3"/></svg>',
+  shield: '<svg viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z"/><path d="M9 12l2 2 4-4"/></svg>',
   touch: '<svg viewBox="0 0 24 24"><path d="M12 11v3a8 8 0 0 1-1.5 4.7M8.5 13.5c0 2.6-.6 4.6-1.8 6.3M15.5 12v1.5c0 2.3-.4 4.2-1.2 5.8M5 9.5a7 7 0 0 1 13.4-2.7M5.2 14c.2-1.2.3-2 .3-3M18.8 11.2c.2 1.4.2 2.7 0 4"/><path d="M12 8a3.5 3.5 0 0 0-3.5 3.5"/></svg>',
 };
 function greeting() {
@@ -158,7 +164,7 @@ async function doPunch(btn) {
     let face = null;
     if (settings?.face_required) {
       if (msg) msg.textContent = "Opening the camera…";
-      const { liveFace } = await import("./face.js?v=202612090941");
+      const { liveFace } = await import("./face.js?v=202612090951");
       face = await liveFace();
     }
     const field = document.getElementById("fieldMode")?.checked;
@@ -192,7 +198,7 @@ async function boot() {
   me = data;
   const s = await sb.from("settings").select("*").eq("id", 1).single();
   settings = s.data;
-  tab = "today";
+  tab = "home";
   renderShell();
 }
 
@@ -221,31 +227,28 @@ function renderLogin(message = "") {
   });
 }
 
+const PAGES = {
+  team: "Team today", month: "My month", leave: "Leave", corr: "Missed a tap", notices: "Notices", docs: "My documents", profile: "My profile",
+  review: "Review", staff: "Staff", report: "Reports", rules: "Check-in rules", office: "Office location", hours: "Hours and holidays",
+};
 function renderShell() {
-  const tabs = [["today", "Today"], ["me", "Me"]];
-  if (canView()) tabs.push(["review", "Review"]);
-  if (isAdmin()) tabs.push(["staff", "Staff"]);
-  if (canView() && (isOwner() || me.can_download)) tabs.push(["report", "Report"]);
-  if (isAdmin()) tabs.push(["settings", "Settings"]);
-  app.innerHTML = `
-  <header class="top"><div class="hb"><img class="hmark" src="assets/logo-mark-white.png" alt="Spazio"><span class="hstaff">STAFF</span></div><div class="hr">${installBtn()}<button data-a="signout">Sign out</button></div></header>
-  <main id="view"></main>
-  ${tabs.length > 1 ? `<nav class="tabs">${tabs.map(([k, l]) => `<button data-tab="${k}" class="${tab === k ? "on" : ""}">${ICON[k]}<span>${l}</span></button>`).join("")}</nav>` : ""}`;
+  app.innerHTML = `<div id="hdr"></div><main id="view"></main>`;
   renderTab();
+}
+function headerHTML() {
+  if (tab === "home") return `<header class="top"><div class="hb"><img class="hmark" src="assets/logo-mark-white.png" alt="Spazio"><span class="hstaff">STAFF</span></div><div class="hr">${installBtn()}<button data-a="signout">Sign out</button></div></header>`;
+  return `<header class="top sub"><button class="backbtn" data-go="${tab === "staff" && openStaffId ? "staff" : "home"}">‹ ${tab === "staff" && openStaffId ? "Staff" : "Home"}</button><span class="ptitle">${esc(PAGES[tab] || "")}</span><span class="pgap"></span></header>`;
 }
 
 async function renderTab() {
-  document.querySelectorAll("nav.tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === tab));
+  document.getElementById("hdr").innerHTML = headerHTML();
   const v = document.getElementById("view");
   if (map) { map.remove(); map = null; }
   v.innerHTML = `<p class="muted">Loading…</p>`;
   try {
-    if (tab === "today") await viewToday(v);
-    else if (tab === "me") await viewMe(v);
-    else if (tab === "review") await viewReview(v);
-    else if (tab === "staff") await viewStaff(v);
-    else if (tab === "report") await viewReport(v);
-    else if (tab === "settings") await viewSettings(v);
+    const f = { home: viewHome, team: viewTeam, month: viewMonth, leave: viewLeave, corr: viewCorr, notices: viewNotices, docs: viewDocs, profile: viewProfile,
+      review: viewReview, staff: viewStaff, report: viewReport, rules: viewRules, office: viewOffice, hours: viewHours }[tab] || viewHome;
+    await f(v);
   } catch (e) { v.innerHTML = `<div class="card err">${esc(e.message)}</div>`; }
 }
 
@@ -260,29 +263,57 @@ function scheduleFor(person, scheds, dow) {
   return custom || scheds.find((s) => s.staff_id === null && s.day_of_week === dow) || null;
 }
 
-// ---------- TODAY ----------
-async function viewToday(v) {
+// ---------- HOME (check in + tiles) ----------
+function tileHTML(go, icon, title, sub, badge, i) {
+  return `<button class="tile" data-go="${go}" style="--i:${i}"><span class="face"><span class="ico">${ICON[icon]}</span><b>${title}</b><span class="sub">${sub}</span>${badge ? `<i class="badge">${badge}</i>` : ""}<span class="shine"></span></span></button>`;
+}
+async function viewHome(v) {
   const d = todayStr();
   const from = dayStart(d).toISOString();
   const to = new Date(dayStart(d).getTime() + 86400000).toISOString();
-
-  const [{ data: myDevices }, { data: myRows }, { data: myLeaves }] = await Promise.all([
+  const cnt = async (q) => { try { return (await q).count || 0; } catch (_) { return 0; } };
+  const [{ data: myDevices }, { data: myRows }, faces, rv, nt] = await Promise.all([
     sb.from("devices").select("*").eq("staff_id", me.id),
     sb.from("attendance").select("*").eq("staff_id", me.id).gte("at", from).lt("at", to).order("at"),
-    sb.from("leave_requests").select("*").eq("staff_id", me.id).order("from_day", { ascending: false }).limit(8),
+    settings.face_required ? sb.from("face_templates").select("id, approved").eq("staff_id", me.id) : Promise.resolve({ data: [] }),
+    canView() ? Promise.all([
+      cnt(sb.from("attendance").select("id", { count: "exact", head: true }).eq("status", "flagged").is("review_status", null)),
+      cnt(sb.from("leave_requests").select("id", { count: "exact", head: true }).eq("status", "pending")),
+      cnt(sb.from("corrections").select("id", { count: "exact", head: true }).eq("status", "pending")),
+    ]) : Promise.resolve([0, 0, 0]),
+    cnt(sb.from("notices").select("id", { count: "exact", head: true }).gte("created_at", new Date(Date.now() - 3 * 86400000).toISOString())),
   ]);
-  const { data: myFaces } = settings.face_required ? await sb.from("face_templates").select("id, approved").eq("staff_id", me.id) : { data: [] };
-  const hero = checkinCardHTML(myDevices || [], myRows || [], myFaces || []) + (await noticesAndDatesHTML());
+  const review = rv.reduce((t, x) => t + x, 0);
+  let i = 0;
+  const mine = [
+    tileHTML("team", "staff", canView() ? "Team today" : "My day", canView() ? "Who is in" : "Check-ins", 0, i++),
+    tileHTML("month", "cal", "My month", "Days and hours", 0, i++),
+    tileHTML("leave", "sun", "Leave", "Ask for leave", 0, i++),
+    tileHTML("corr", "fix", "Missed a tap", "Fix a time", 0, i++),
+    tileHTML("notices", "bell", "Notices", "From the office", nt, i++),
+    tileHTML("docs", "doc", "Documents", "Your files", 0, i++),
+    tileHTML("profile", "me", "My profile", "Phone alerts", 0, i++),
+  ];
+  const office = [];
+  if (canView()) office.push(tileHTML("review", "review", "Review", "To check", review, i++));
+  if (isAdmin()) office.push(tileHTML("staff", "staff", "Staff", "People and pay", 0, i++));
+  if (canView() && (isOwner() || me.can_download)) office.push(tileHTML("report", "report", "Reports", "Excel files", 0, i++));
+  if (isAdmin()) office.push(tileHTML("rules", "shield", "Rules", "Trial or strict", 0, i++), tileHTML("office", "office", "Office", "Location", 0, i++), tileHTML("hours", "hours", "Hours", "And holidays", 0, i++));
+  v.innerHTML = `${checkinCardHTML(myDevices || [], myRows || [], faces.data || [])}
+  <div class="sect">Me</div><div class="tiles">${mine.join("")}</div>
+  ${office.length ? `<div class="sect">Office</div><div class="tiles">${office.join("")}</div>` : ""}`;
+}
 
+// ---------- TEAM TODAY ----------
+async function viewTeam(v) {
+  const d = todayStr();
+  const from = dayStart(d).toISOString();
+  const to = new Date(dayStart(d).getTime() + 86400000).toISOString();
   if (!canView()) {
-    const rows = myRows || [];
-    v.innerHTML = `${hero}
-    <div class="sect">My day</div>
-    <div class="card">${rows.length ? rows.map((r) => `<div class="log"><span>${r.kind === "in" ? "Checked in" : "Checked out"}</span><b>${fmtTime(r.at)}</b></div>`).join("") : `<p class="muted" style="margin:0">Nothing recorded yet.</p>`}</div>
-    ${leaveCardHTML(myLeaves || [])}`;
+    const { data: rows } = await sb.from("attendance").select("*").eq("staff_id", me.id).gte("at", from).lt("at", to).order("at");
+    v.innerHTML = `<div class="card">${(rows || []).length ? rows.map((r) => `<div class="log"><span>${r.kind === "in" ? "Checked in" : "Checked out"}</span><b>${fmtTime(r.at)}</b></div>`).join("") : `<p class="muted" style="margin:0">Nothing recorded yet today.</p>`}</div>`;
     return;
   }
-
   const [st, at0, scheds, hol, lv] = await Promise.all([
     sb.from("staff").select("*").eq("active", true).order("full_name"),
     sb.from("attendance").select("*").gte("at", from).lt("at", to).order("at"),
@@ -296,7 +327,6 @@ async function viewToday(v) {
   const dow = dowOf(d);
   const nowMin = minutesOfDay(new Date().toISOString());
   let inCount = 0, lateCount = 0;
-
   const rows = people.map((p) => {
     const mine = (at.data || []).filter((r) => r.staff_id === p.id);
     const first = mine.find((r) => r.kind === "in");
@@ -317,18 +347,13 @@ async function viewToday(v) {
     const times = first ? `In ${fmtTime(first.at)}${last ? ` · Out ${fmtTime(last.at)}` : ""}` : "No check-in yet";
     return `<div class="person"><div class="avatar">${esc(initials)}</div><div class="who"><b>${esc(p.full_name)}</b><span>${p.position ? esc(p.position) + " · " : ""}${times}</span></div><div>${pill}</div></div>`;
   });
-
-  v.innerHTML = `${hero}
-  <div class="stats">
+  v.innerHTML = `<div class="stats">
     <div class="stat g"><b>${inCount}</b><span>In</span></div>
     <div class="stat w"><b>${lateCount}</b><span>Late</span></div>
     <div class="stat"><b>${people.length}</b><span>Team</span></div>
   </div>
-  <div class="sect">Team today</div>
-  ${people.length ? `<div class="people">${rows.join("")}</div>` : `<div class="card"><p class="muted" style="margin:0">No staff added yet. Add them in the Staff tab.</p></div>`}
-  ${leaveCardHTML(myLeaves || [])}`;
+  ${people.length ? `<div class="people">${rows.join("")}</div>` : `<div class="card"><p class="muted" style="margin:0">No staff added yet. Add them in Staff.</p></div>`}`;
 }
-
 
 // ---------- small helpers for the new screens ----------
 const niceDate = (d) => new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", year: "numeric" }).format(new Date(`${d}T12:00:00`));
@@ -363,23 +388,15 @@ async function enablePush() {
   await callFn("notify", { action: "test" });
 }
 
-// ---------- ME (my month, missed tap, documents, profile, notifications) ----------
-async function viewMe(v) {
+// ---------- MY MONTH ----------
+async function viewMonth(v) {
   if (!meMonth) meMonth = todayStr().slice(0, 7);
   const nowM = todayStr().slice(0, 7);
-  const [res, corr, docs, on] = await Promise.all([
-    computeMonth(meMonth, [me]),
-    sb.from("corrections").select("*").eq("staff_id", me.id).order("created_at", { ascending: false }).limit(8),
-    sb.from("staff_documents").select("*").eq("staff_id", me.id).order("created_at", { ascending: false }),
-    pushOn(),
-  ]);
+  const res = await computeMonth(meMonth, [me]);
   const { sum, days } = res[0];
-  const st = (x) => (x.startsWith("Late") ? "warn" : x === "Absent" ? "bad" : x === "Leave" ? "" : x.startsWith("Holiday") || x.includes("off") ? "" : "good");
-  const pill = (x) => `<span class="pill ${x === "approved" ? "good" : x === "rejected" ? "bad" : "warn"}">${x === "pending" ? "Waiting" : x[0].toUpperCase() + x.slice(1)}</span>`;
+  const st = (x) => (x.startsWith("Late") ? "warn" : x === "Absent" ? "bad" : x === "Leave" || x.startsWith("Holiday") || x.includes("off") ? "" : "good");
   const shown = days.filter((d) => d.interesting || d.status.startsWith("Holiday")).reverse();
   v.innerHTML = `
-  <div class="hello" style="text-align:center;padding:14px 0 6px"><h1>${esc(me.full_name)}</h1>
-    <p>${esc(me.position || (isOwner() ? "Owner" : "Staff"))}${me.joined_on ? " · Joined " + niceDate(me.joined_on) : ""}${me.birthday ? " · Birthday " + niceDay(me.birthday) : ""}</p></div>
   <div class="card"><label>Month</label><input type="month" id="meMonth" value="${meMonth}" max="${nowM}">
     <div class="stats" style="margin-top:12px">
       <div class="stat g"><b>${sum.present}</b><span>Present</span></div>
@@ -387,13 +404,19 @@ async function viewMe(v) {
       <div class="stat"><b>${sum.absent}</b><span>Absent</span></div>
     </div>
     <div class="log"><span>Leave days</span><b>${sum.leave}</b></div>
-    <div class="log"><span>Working days in the month</span><b>${sum.workTotal}${sum.upcoming ? ` · ${sum.upcoming} still to come` : ""}</b></div>
+    <div class="log"><span>Working days</span><b>${sum.workTotal}${sum.upcoming ? ` · ${sum.upcoming} to come` : ""}</b></div>
     <div class="log"><span>Hours worked</span><b>${hrsText(sum.mins)}</b></div>
-    <div class="log"><span>Extra hours (overtime)</span><b>${hrsText(sum.overtime)}</b></div>
+    <div class="log"><span>Extra hours</span><b>${hrsText(sum.overtime)}</b></div>
   </div>
-  <div class="sect">My days</div>
-  <div class="card">${shown.length ? shown.map((d) => `<div class="log"><div><b>${niceDay(d.dt)}</b><div class="muted">${d.fin ? "In " + fmtTime(d.fin.at) : ""}${d.fout ? " · Out " + fmtTime(d.fout.at) : ""}</div></div><span class="pill ${st(d.status)}">${esc(d.status)}</span></div>`).join("") : `<p class="muted" style="margin:0">Nothing recorded this month.</p>`}</div>
-  <div class="sect">Missed a tap?</div>
+  <div class="sect">Day by day</div>
+  <div class="card">${shown.length ? shown.map((d) => `<div class="log"><div><b>${niceDay(d.dt)}</b><div class="muted">${d.fin ? "In " + fmtTime(d.fin.at) : ""}${d.fout ? " · Out " + fmtTime(d.fout.at) : ""}</div></div><span class="pill ${st(d.status)}">${esc(d.status)}</span></div>`).join("") : `<p class="muted" style="margin:0">Nothing recorded this month.</p>`}</div>`;
+}
+
+// ---------- MISSED TAP ----------
+async function viewCorr(v) {
+  const { data } = await sb.from("corrections").select("*").eq("staff_id", me.id).order("created_at", { ascending: false }).limit(10);
+  const pill = (x) => `<span class="pill ${x === "approved" ? "good" : x === "rejected" ? "bad" : "warn"}">${x === "pending" ? "Waiting" : x[0].toUpperCase() + x.slice(1)}</span>`;
+  v.innerHTML = `
   <div class="card">
     <p class="muted" style="margin-top:0">Forgot to check in or out? Tell the office the time. They will check and fix it.</p>
     <label>Day</label><input type="date" id="cDay" max="${todayStr()}">
@@ -401,18 +424,35 @@ async function viewMe(v) {
     <label>Check-out time (leave empty if not missed)</label><input type="time" id="cOut">
     <label>What happened?</label><input type="text" id="cWhy" maxlength="200">
     <button class="btn full" data-a="send-corr">Send to the office</button>
-    ${(corr.data || []).length ? `<div style="margin-top:10px">${corr.data.map((c) => `<div class="log"><div><b>${niceDay(c.day)}</b><div class="muted">${c.in_time ? "In " + hhmm(c.in_time) : ""}${c.in_time && c.out_time ? " · " : ""}${c.out_time ? "Out " + hhmm(c.out_time) : ""}</div></div><div>${pill(c.status)}${c.status === "pending" ? ` <button class="btn danger small" data-a="del-corr" data-id="${c.id}">Cancel</button>` : ""}</div></div>`).join("")}</div>` : ""}
   </div>
-  <div class="sect">My documents</div>
-  <div class="card">${(docs.data || []).length ? docs.data.map((d) => `<div class="log"><span>${esc(d.name)}</span><button class="btn small" data-a="open-doc" data-path="${esc(d.path)}">Open</button></div>`).join("") : `<p class="muted" style="margin:0">Nothing here yet. The office can add your documents.</p>`}</div>
-  <div class="sect">Notifications</div>
+  ${(data || []).length ? `<div class="sect">My requests</div><div class="card">${data.map((c) => `<div class="log"><div><b>${niceDay(c.day)}</b><div class="muted">${c.in_time ? "In " + hhmm(c.in_time) : ""}${c.in_time && c.out_time ? " · " : ""}${c.out_time ? "Out " + hhmm(c.out_time) : ""}</div></div><div>${pill(c.status)}${c.status === "pending" ? ` <button class="btn danger small" data-a="del-corr" data-id="${c.id}">Cancel</button>` : ""}</div></div>`).join("")}</div>` : ""}`;
+}
+
+// ---------- MY DOCUMENTS ----------
+async function viewDocs(v) {
+  const { data } = await sb.from("staff_documents").select("*").eq("staff_id", me.id).order("created_at", { ascending: false });
+  v.innerHTML = `<div class="card">${(data || []).length ? data.map((d) => `<div class="log"><span>${esc(d.name)}</span><button class="btn small" data-a="open-doc" data-path="${esc(d.path)}">Open</button></div>`).join("") : `<p class="muted" style="margin:0">Nothing here yet. The office can add your documents.</p>`}</div>`;
+}
+
+// ---------- MY PROFILE (and phone alerts) ----------
+async function viewProfile(v) {
+  const on = await pushOn();
+  v.innerHTML = `
+  <div class="card"><h3>${esc(me.full_name)}</h3>
+    <div class="log"><span>Position</span><b>${esc(me.position || (isOwner() ? "Owner" : "Staff"))}</b></div>
+    <div class="log"><span>Joined</span><b>${me.joined_on ? niceDate(me.joined_on) : "-"}</b></div>
+    <div class="log"><span>Birthday</span><b>${me.birthday ? niceDay(me.birthday) : "-"}</b></div>
+    <div class="log"><span>Email</span><b>${esc(me.email || "")}</b></div>
+  </div>
+  <div class="sect">Phone alerts</div>
   <div class="card"><p class="muted" style="margin-top:0">${on ? "Notifications are on for this phone." : "Get a reminder if you forget to check in or out, and see notices from the office."}</p>
     <button class="btn full" data-a="enable-push">${on ? "Send me a test" : "Turn on notifications"}</button></div>`;
 }
 
-async function noticesAndDatesHTML() {
+// ---------- NOTICES ----------
+async function viewNotices(v) {
   const [nt, td] = await Promise.all([
-    sb.from("notices").select("*").order("created_at", { ascending: false }).limit(3),
+    sb.from("notices").select("*").order("created_at", { ascending: false }).limit(20),
     sb.rpc("team_dates"),
   ]);
   const today = todayStr(), y = Number(today.slice(0, 4));
@@ -425,7 +465,7 @@ async function noticesAndDatesHTML() {
       let next = new Date(`${y}-${md}T12:00:00Z`).getTime();
       if (next < base) next = new Date(`${y + 1}-${md}T12:00:00Z`).getTime();
       const left = Math.round((next - base) / 86400000);
-      if (left > 7) continue;
+      if (left > 14) continue;
       const years = new Date(next).getUTCFullYear() - Number(String(d).slice(0, 4));
       if (kind === "anniversary" && years < 1) continue;
       const first = (p.full_name || "").split(" ")[0];
@@ -434,8 +474,21 @@ async function noticesAndDatesHTML() {
     }
   }
   items.sort((a, b) => a.left - b.left);
-  return `${(nt.data || []).length ? `<div class="sect">Notices</div>${nt.data.map((n) => `<div class="card"><b>${esc(n.title)}</b>${n.body ? `<p class="muted" style="margin:6px 0 0;white-space:pre-wrap">${esc(n.body)}</p>` : ""}<div class="muted" style="margin-top:6px">${niceWhen(n.created_at)}</div></div>`).join("")}` : ""}
-  ${items.length ? `<div class="sect">Coming up</div><div class="card">${items.map((i) => `<div class="log"><span>${i.kind === "birthday" ? "🎂" : "⭐"} ${i.text}</span></div>`).join("")}</div>` : ""}`;
+  v.innerHTML = `
+  ${isAdmin() ? `<div class="card"><h3>New notice for everyone</h3>
+    <label>Title</label><input id="ntTitle" type="text" maxlength="100">
+    <label>Message (optional)</label><textarea id="ntBody" rows="3" maxlength="600"></textarea>
+    <label class="chk"><input type="checkbox" id="ntPush" checked> <span>Also send to their phones</span></label>
+    <button class="btn full" data-a="post-notice">Post notice</button></div>` : ""}
+  ${items.length ? `<div class="sect">Birthdays and anniversaries</div><div class="card">${items.map((i) => `<div class="log"><span>${i.kind === "birthday" ? "🎂" : "⭐"} ${i.text}</span></div>`).join("")}</div>` : ""}
+  <div class="sect">Notices</div>
+  ${(nt.data || []).length ? nt.data.map((n) => `<div class="card"><div class="row"><b>${esc(n.title)}</b>${isAdmin() ? `<button class="btn danger small" data-a="del-notice" data-id="${n.id}">Delete</button>` : ""}</div>${n.body ? `<p class="muted" style="margin:6px 0 0;white-space:pre-wrap">${esc(n.body)}</p>` : ""}<div class="muted" style="margin-top:6px">${niceWhen(n.created_at)}</div></div>`).join("") : `<div class="card"><p class="muted" style="margin:0">No notices yet.</p></div>`}`;
+}
+
+// ---------- LEAVE PAGE ----------
+async function viewLeave(v) {
+  const { data } = await sb.from("leave_requests").select("*").eq("staff_id", me.id).order("from_day", { ascending: false }).limit(10);
+  v.innerHTML = leaveCardHTML(data || []).replace('<div class="sect">Leave</div>', "");
 }
 
 // ---------- LEAVE ----------
@@ -467,7 +520,7 @@ async function viewReview(v) {
   const nice = (d) => new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short" }).format(new Date(`${d}T12:00:00`));
   const flags = fl.data || [], leaves = lv.data || [];
   v.innerHTML = `
-  <div class="hello" style="text-align:center;padding:14px 0 6px"><h1>Review</h1><p>${flags.length} to check · ${leaves.length} leave request${leaves.length === 1 ? "" : "s"}${corrs.length ? ` · ${corrs.length} missed tap${corrs.length === 1 ? "" : "s"}` : ""}${newFaces.length ? ` · ${newFaces.length} new face${newFaces.length === 1 ? "" : "s"}` : ""}</p></div>
+  <div class="hello" style="text-align:center;padding:4px 0 6px"><p>${flags.length} to check · ${leaves.length} leave request${leaves.length === 1 ? "" : "s"}${corrs.length ? ` · ${corrs.length} missed tap${corrs.length === 1 ? "" : "s"}` : ""}${newFaces.length ? ` · ${newFaces.length} new face${newFaces.length === 1 ? "" : "s"}` : ""}</p></div>
   ${newFaces.length ? `<div class="sect">Faces to approve</div>${newFaces.map((f) => `<div class="card"><div class="row"><div style="display:flex;gap:12px;align-items:center"><img class="selfie" src="${esc(f.photo)}" alt="Face"><div><b>${esc(f.staff?.full_name || "")}</b><div class="muted">Is this really them?</div></div></div>
     <div><button class="btn small" data-a="face-decide" data-id="${f.staff_id}" data-st="approved">Approve</button> <button class="btn danger small" data-a="face-decide" data-id="${f.staff_id}" data-st="rejected">Reject</button></div></div></div>`).join("")}` : ""}
   ${corrs.length ? `<div class="sect">Missed taps</div>${corrs.map((c) => `<div class="card"><div class="row"><div><b>${esc(c.staff?.full_name || "")}</b><div class="muted">${nice(c.day)} · ${c.in_time ? "In " + hhmm(c.in_time) : ""}${c.in_time && c.out_time ? " · " : ""}${c.out_time ? "Out " + hhmm(c.out_time) : ""}</div><div class="muted">${esc(c.reason)}</div></div>
@@ -490,10 +543,9 @@ async function viewReview(v) {
 }
 
 // ---------- SETTINGS (rules, office, hours) ----------
-async function viewSettings(v) {
-  v.innerHTML = `<div id="sRules"></div><div id="sOffice"></div><div id="sHours"></div>`;
+async function viewRules(v) {
   const s = settings;
-  document.getElementById("sRules").innerHTML = `
+  v.innerHTML = `
   <div class="card"><h3>Check-in rules</h3>
     <label class="chk"><input type="radio" name="rmode" value="trial" ${s.trial_mode ? "checked" : ""}> <span><b>Trial</b><br><span class="muted">Problems are only marked for you to review. Nobody is stopped.</span></span></label>
     <label class="chk"><input type="radio" name="rmode" value="strict" ${s.trial_mode ? "" : "checked"}> <span><b>Strict</b><br><span class="muted">A check-in is refused if the location or face is wrong.</span></span></label>
@@ -502,15 +554,12 @@ async function viewSettings(v) {
     <p class="muted">Used only in the salary report.</p>
     <button class="btn full" data-a="save-rules">Save rules</button>
   </div>`;
-  await viewOffice(document.getElementById("sOffice"));
-  await viewHours(document.getElementById("sHours"));
 }
 
 // ---------- REPORT (Excel) ----------
 async function viewReport(v) {
   const now = todayStr().slice(0, 7);
-  v.innerHTML = `<div class="hello" style="text-align:center;padding:14px 0 6px"><h1>Report</h1><p>Monthly attendance as an Excel file</p></div>
-  <div class="card"><label>Month</label><input type="month" id="rpMonth" value="${now}" max="${now}">
+  v.innerHTML = `<div class="card"><h3>Attendance</h3><label>Month</label><input type="month" id="rpMonth" value="${now}" max="${now}">
     <button class="btn full" data-a="download-report">Download Excel</button>
     <p class="muted">One sheet with a summary for each person, and one with every day.</p></div>
   ${isOwner() ? `<div class="card"><h3>Salary report</h3><p class="muted" style="margin-top:0">Only you can see this. It uses the salary you set for each person, absences, late days and advances paid.</p>
@@ -718,15 +767,7 @@ async function viewStaff(v) {
   const { data } = await sb.from("staff").select("*").order("full_name");
   const { data: pend } = await sb.from("devices").select("staff_id").eq("approved", false);
   const waiting = new Set((pend || []).map((x) => x.staff_id));
-  const { data: ntc } = await sb.from("notices").select("*").order("created_at", { ascending: false }).limit(10);
   v.innerHTML = `
-  <div class="card"><h3>Notice for everyone</h3>
-    <label>Title</label><input id="ntTitle" type="text" maxlength="100">
-    <label>Message (optional)</label><textarea id="ntBody" rows="3" maxlength="600" style="width:100%"></textarea>
-    <label class="chk"><input type="checkbox" id="ntPush" checked> <span>Also send to their phones</span></label>
-    <button class="btn full" data-a="post-notice">Post notice</button>
-    ${(ntc || []).length ? `<div style="margin-top:10px">${ntc.map((n) => `<div class="log"><div><b>${esc(n.title)}</b><div class="muted">${niceWhen(n.created_at)}</div></div><button class="btn danger small" data-a="del-notice" data-id="${n.id}">Delete</button></div>`).join("")}</div>` : ""}
-  </div>
   <div class="card"><h3>Add staff</h3>
     <label>Name</label><input id="nName" type="text" autocomplete="off">
     <label>Email (their login)</label><input id="nEmail" type="email" autocomplete="off">
@@ -837,8 +878,8 @@ async function viewOffice(v) {
 
 // ---------- clicks ----------
 document.addEventListener("click", async (e) => {
-  const tabBtn = e.target.closest("[data-tab]");
-  if (tabBtn) { tab = tabBtn.dataset.tab; openStaffId = null; renderTab(); return; }
+  const goBtn = e.target.closest("[data-go]");
+  if (goBtn) { tab = goBtn.dataset.go; openStaffId = null; window.scrollTo(0, 0); renderTab(); return; }
   const el = e.target.closest("[data-a]");
   if (!el) return;
   const a = el.dataset.a;
@@ -861,7 +902,7 @@ document.addEventListener("click", async (e) => {
       renderTab();
     }
     else if (a === "reg-face") {
-      const { registerFace } = await import("./face.js?v=202612090941");
+      const { registerFace } = await import("./face.js?v=202612090951");
       const { list } = await registerFace(el.dataset.name);
       const del = await sb.from("face_templates").delete().eq("staff_id", el.dataset.id);
       if (del.error) throw del.error;
@@ -870,7 +911,7 @@ document.addEventListener("click", async (e) => {
       toast("Face registered");
       renderTab();
     } else if (a === "self-face") {
-      const { registerFace } = await import("./face.js?v=202612090941");
+      const { registerFace } = await import("./face.js?v=202612090951");
       const { list, photo } = await registerFace("");
       const ins = await sb.from("face_templates").insert(list.map((d, i) => ({ staff_id: me.id, descriptor: d, approved: false, photo: i === 0 ? photo : null })));
       if (ins.error) throw ins.error;
@@ -1033,7 +1074,7 @@ document.addEventListener("click", async (e) => {
       try { await downloadReport(document.getElementById("rpMonth").value || todayStr().slice(0, 7)); toast("Report downloaded"); }
       finally { el.disabled = false; }
     }
-    else if (a === "open-person") { openStaffId = el.dataset.id; renderTab(); }
+    else if (a === "open-person") { openStaffId = el.dataset.id; window.scrollTo(0, 0); renderTab(); }
     else if (a === "back-staff") { openStaffId = null; renderTab(); }
     else if (a === "save-default") {
       await saveHours(document.getElementById("defHours"), null);
@@ -1119,4 +1160,22 @@ document.addEventListener("change", async (e) => {
 });
 
 if ("serviceWorker" in navigator) { /* installable app shell is added in a later step */ }
+// 3D tilt and light on the tiles
+(() => {
+  let cur = null;
+  const set = (face, e) => {
+    const r = face.getBoundingClientRect();
+    const x = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), y = Math.min(1, Math.max(0, (e.clientY - r.top) / r.height));
+    face.style.setProperty("--ry", `${(x - 0.5) * 22}deg`);
+    face.style.setProperty("--rx", `${(0.5 - y) * 22}deg`);
+    face.style.setProperty("--mx", `${x * 100}%`);
+    face.style.setProperty("--my", `${y * 100}%`);
+  };
+  const reset = (face) => { if (!face) return; face.style.setProperty("--ry", "0deg"); face.style.setProperty("--rx", "0deg"); face.classList.remove("hot"); };
+  document.addEventListener("pointerdown", (e) => { const f = e.target.closest(".tile .face"); if (f) { cur = f; f.classList.add("hot"); set(f, e); } });
+  document.addEventListener("pointermove", (e) => { const f = e.target.closest(".tile .face"); if (f && (cur === f || e.pointerType === "mouse")) { f.classList.add("hot"); set(f, e); } else if (cur && cur !== f) { reset(cur); cur = null; } });
+  document.addEventListener("pointerleave", () => { reset(cur); cur = null; }, true);
+  ["pointerup", "pointercancel"].forEach((t) => document.addEventListener(t, () => { reset(cur); cur = null; }));
+  document.addEventListener("pointerout", (e) => { const f = e.target.closest?.(".tile .face"); if (f && !f.contains(e.relatedTarget)) reset(f); });
+})();
 boot();
