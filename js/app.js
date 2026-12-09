@@ -139,13 +139,14 @@ async function boot() {
 
 function renderLogin(message = "") {
   app.innerHTML = `
-  <div class="login"><form class="box" id="loginForm">
-    <div class="brand"><img src="icon.svg" alt=""><div><b>Spazio Staff</b><small>Attendance</small></div></div>
+  <div class="login"><div class="wrap">
+  <div class="lockup"><img src="assets/logo-word-white.png" alt="Spazio Properties"><span>STAFF</span></div>
+  <form class="box" id="loginForm">
     <label for="em">Email</label><input id="em" type="email" autocomplete="username" required>
     <label for="pw">Password</label><input id="pw" type="password" autocomplete="current-password" required>
     <button class="btn full" type="submit">Sign in</button>
     <div class="err" id="loginErr">${esc(message)}</div>
-  </form></div>`;
+  </form></div></div>`;
   document.getElementById("loginForm").addEventListener("submit", async (e) => {
     e.preventDefault();
     const btn = e.target.querySelector("button");
@@ -164,7 +165,7 @@ function renderShell() {
   const tabs = [["today", "Today"]];
   if (isAdmin()) tabs.push(["staff", "Staff"], ["hours", "Hours"], ["office", "Office"]);
   app.innerHTML = `
-  <header class="top"><div><b>Spazio Staff</b><small>${esc(me.full_name)} · ${esc(me.role)}</small></div><button data-a="signout">Sign out</button></header>
+  <header class="top"><div class="hb"><img class="hmark" src="assets/logo-mark-white.png" alt="Spazio"><div><span class="hstaff">STAFF</span><small>${esc(me.full_name)} · ${esc(me.role)}</small></div></div><button data-a="signout">Sign out</button></header>
   <main id="view"></main>
   <nav class="tabs">${tabs.map(([k, l]) => `<button data-tab="${k}" class="${tab === k ? "on" : ""}">${l}</button>`).join("")}</nav>`;
   renderTab();
