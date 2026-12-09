@@ -70,7 +70,7 @@ Deno.serve(async (req) => {
 
       if (!(hol ?? []).length) {
         const onLeave = new Set((leaves ?? []).map((l) => l.staff_id));
-        for (const p of people) {
+        for (const p of people.filter((x) => x.role !== "owner")) {
           const sc = (p.hours_mode === "custom" ? (scheds ?? []).find((s) => s.staff_id === p.id) : null) ?? (scheds ?? []).find((s) => s.staff_id === null);
           if (!sc || sc.is_off || onLeave.has(p.id) || !sc.start_time || !sc.end_time) continue;
           const mine = (att ?? []).filter((a) => a.staff_id === p.id);

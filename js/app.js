@@ -164,7 +164,7 @@ async function doPunch(btn) {
     let face = null;
     if (settings?.face_required) {
       if (msg) msg.textContent = "Opening the camera…";
-      const { liveFace } = await import("./face.js?v=202612090951");
+      const { liveFace } = await import("./face.js?v=202612090959");
       face = await liveFace();
     }
     const field = document.getElementById("fieldMode")?.checked;
@@ -285,7 +285,11 @@ async function viewHome(v) {
   ]);
   const review = rv.reduce((t, x) => t + x, 0);
   let i = 0;
-  const mine = [
+  const mine = isOwner() ? [
+    tileHTML("team", "staff", "Team today", "Who is in", 0, i++),
+    tileHTML("notices", "bell", "Notices", "Post and read", nt, i++),
+    tileHTML("profile", "me", "My profile", "Phone alerts", 0, i++),
+  ] : [
     tileHTML("team", "staff", canView() ? "Team today" : "My day", canView() ? "Who is in" : "Check-ins", 0, i++),
     tileHTML("month", "cal", "My month", "Days and hours", 0, i++),
     tileHTML("leave", "sun", "Leave", "Ask for leave", 0, i++),
@@ -299,7 +303,7 @@ async function viewHome(v) {
   if (isAdmin()) office.push(tileHTML("staff", "staff", "Staff", "People and pay", 0, i++));
   if (canView() && (isOwner() || me.can_download)) office.push(tileHTML("report", "report", "Reports", "Excel files", 0, i++));
   if (isAdmin()) office.push(tileHTML("rules", "shield", "Rules", "Trial or strict", 0, i++), tileHTML("office", "office", "Office", "Location", 0, i++), tileHTML("hours", "hours", "Hours", "And holidays", 0, i++));
-  v.innerHTML = `${checkinCardHTML(myDevices || [], myRows || [], faces.data || [])}
+  v.innerHTML = `${isOwner() ? `<section class="hero">${heroHead()}</section>` : checkinCardHTML(myDevices || [], myRows || [], faces.data || [])}
   <div class="sect">Me</div><div class="tiles">${mine.join("")}</div>
   ${office.length ? `<div class="sect">Office</div><div class="tiles">${office.join("")}</div>` : ""}`;
 }
@@ -323,7 +327,7 @@ async function viewTeam(v) {
   ]);
   const at = { data: (at0.data || []).filter((r) => r.review_status !== "rejected") };
   const onLeave = new Set((lv.data || []).map((x) => x.staff_id));
-  const people = st.data || [];
+  const people = (st.data || []).filter((x) => x.role !== "owner");
   const dow = dowOf(d);
   const nowMin = minutesOfDay(new Date().toISOString());
   let inCount = 0, lateCount = 0;
@@ -646,7 +650,7 @@ async function computeMonth(month, people) {
 async function downloadReport(month) {
   await loadXlsx();
   const stf = await sb.from("staff").select("*").order("full_name");
-  const people = stf.data || [];
+  const people = (stf.data || []).filter((x) => x.role !== "owner");
   const res = await computeMonth(month, people);
   const daily = [], summary = [];
   for (const { p, sum, days } of res) {
@@ -672,7 +676,7 @@ async function downloadSalary(month) {
   const [yy, mm] = month.split("-").map(Number);
   const last = new Date(Date.UTC(yy, mm, 0)).toISOString().slice(0, 10);
   const [stf, pay, adv] = await Promise.all([
-    sb.from("staff").select("*").eq("active", true).order("full_name"),
+    sb.from("staff").select("*").eq("active", true).neq("role", "owner").order("full_name"),
     sb.from("staff_pay").select("*"),
     sb.from("advances").select("*").gte("day", first).lte("day", last),
   ]);
@@ -902,7 +906,7 @@ document.addEventListener("click", async (e) => {
       renderTab();
     }
     else if (a === "reg-face") {
-      const { registerFace } = await import("./face.js?v=202612090951");
+      const { registerFace } = await import("./face.js?v=202612090959");
       const { list } = await registerFace(el.dataset.name);
       const del = await sb.from("face_templates").delete().eq("staff_id", el.dataset.id);
       if (del.error) throw del.error;
@@ -911,7 +915,7 @@ document.addEventListener("click", async (e) => {
       toast("Face registered");
       renderTab();
     } else if (a === "self-face") {
-      const { registerFace } = await import("./face.js?v=202612090951");
+      const { registerFace } = await import("./face.js?v=202612090959");
       const { list, photo } = await registerFace("");
       const ins = await sb.from("face_templates").insert(list.map((d, i) => ({ staff_id: me.id, descriptor: d, approved: false, photo: i === 0 ? photo : null })));
       if (ins.error) throw ins.error;

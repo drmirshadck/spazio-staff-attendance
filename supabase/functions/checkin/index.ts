@@ -53,6 +53,7 @@ Deno.serve(async (req) => {
     const { data: me } = await db.from("staff").select("*").eq("id", u.user.id).maybeSingle();
     if (!me || !me.active) throw new Fail("Your access is not active.", 403);
     const body = await req.json();
+    if (me.role === "owner" && body.action !== "apply_correction") throw new Fail("The owner does not need to check in.", 403);
 
     const saveChallenge = (challenge: string, kind: string) =>
       db.from("webauthn_challenges").upsert({ user_id: me.id, challenge, kind, created_at: new Date().toISOString() });
