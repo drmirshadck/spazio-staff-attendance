@@ -182,3 +182,38 @@ textarea{width:100%;padding:13px 14px;border:1px solid var(--line);border-radius
 .tile .ico em{font-style:normal;font-size:24px;line-height:1}
 
 .nfile{display:block;width:100%;max-height:340px;object-fit:cover;border-radius:16px;margin-top:10px;background:#101012;min-height:80px}
+
+/* ===== white page, black boxes ===== */
+html,body{background:#f1f1f3}
+#hdr,#view{color:#0a0a0b}
+#view .card,#view .stat,#view .person,#view .btn,#view .item,#view .pill,#view .tile .face,#view .flag{color:#fff}
+#view .btn.full{background:#fff;color:#000;border-color:#fff}
+#view .btn.danger{color:#ff6b5e}
+#view .muted{color:#6a6a73}
+#view .card .muted,#view .person .muted,#view .stat span,#view .person .who span,#view .tile .sub{color:#a0a0a9}
+#view .sect{color:#4a4a52}
+#view .hello h1,#view .hello b{color:#0a0a0b}
+#view .hello span,#view .hello p,#view .punch .note{color:#5a5a63}
+#view .loading,#view>.muted{color:#6a6a73}
+.hstaff{color:#0a0a0b}
+header.top button{background:#0a0a0b;color:#fff;border-color:#0a0a0b}
+header.top .hr .install,header.top .btn.install{background:#0a0a0b;color:#fff;border-color:#0a0a0b}
+header.top.sub .backbtn{background:#0a0a0b;color:#fff;border-color:#0a0a0b}
+header.top.sub .ptitle{color:#0a0a0b}
+#view .card,#view .stat,#view .person{border-color:#0a0a0b;box-shadow:0 10px 24px -14px rgba(0,0,0,.45)}
+#view .card{background:#0a0a0c}
+#view .stat.g b,#view .stat.w b{color:#fff}
+#view .bigbtn{background:radial-gradient(circle at 35% 30%,#3a3a40,#17171a 60%,#0a0a0c);color:#fff;box-shadow:0 0 0 3px #fff inset,0 0 0 6px #0a0a0c inset,0 20px 40px -12px rgba(0,0,0,.6)}
+#view .bigbtn.out{background:radial-gradient(circle at 35% 30%,#fff,#ececf0 60%,#cfcfd6);color:#0a0a0c;box-shadow:0 0 0 3px #0a0a0c inset,0 20px 40px -12px rgba(0,0,0,.4)}
+/* tiles: icon in the centre */
+.tile .face{align-items:center;text-align:center;justify-content:center;min-height:140px}
+.tile .ico{margin:0 auto 10px}
+.tile b,.tile .sub{text-align:center}
+.tile .face{box-shadow:0 1px 0 rgba(255,255,255,.14) inset,0 -18px 30px rgba(0,0,0,.35) inset,0 16px 26px -12px rgba(0,0,0,.65)}
+
+.login{background:#f1f1f3 !important}
+.lockup span{color:#0a0a0b !important}
+.login label,.login .muted,.login h2{color:#0a0a0b}
+.login input{background:#0a0a0c;color:#fff;border-color:#0a0a0c}
+.login .btn.full{background:#0a0a0c;color:#fff;border-color:#0a0a0c}
+#splash{background:#f1f1f3 !important}

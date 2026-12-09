@@ -184,7 +184,7 @@ async function doPunch(btn) {
     let face = null;
     if (settings?.face_required) {
       if (msg) msg.textContent = "Opening the camera…";
-      const { liveFace } = await import("./face.js?v=202612092028");
+      const { liveFace } = await import("./face.js?v=202612092032");
       face = await liveFace();
     }
     const field = document.getElementById("fieldMode")?.checked;
@@ -226,7 +226,7 @@ async function boot() {
 function renderLogin(message = "") {
   app.innerHTML = `
   <div class="login"><div class="wrap">
-  <div class="lockup"><img src="assets/logo-word-white.png" alt="Spazio Properties"><span>STAFF</span></div>
+  <div class="lockup"><img src="assets/logo-word.png" alt="Spazio Properties"><span>STAFF</span></div>
   <form class="box" id="loginForm">
     <label for="em">Email</label><input id="em" type="email" autocomplete="username" required>
     <label for="pw">Password</label><input id="pw" type="password" autocomplete="current-password" required>
@@ -257,7 +257,7 @@ function renderShell() {
   renderTab();
 }
 function headerHTML() {
-  if (tab === "home") return `<header class="top"><div class="hb"><img class="hmark" src="assets/logo-mark-white.png" alt="Spazio"><span class="hstaff">STAFF</span></div><div class="hr">${installBtn()}<button data-a="signout">Sign out</button></div></header>`;
+  if (tab === "home") return `<header class="top"><div class="hb"><img class="hmark" src="assets/logo-mark.png" alt="Spazio"><span class="hstaff">STAFF</span></div><div class="hr">${installBtn()}<button data-a="signout">Sign out</button></div></header>`;
   return `<header class="top sub"><button class="backbtn" data-go="${(tab === "staff" && openStaffId) || (tab === "salary" && openPayId) ? tab : "home"}">‹ ${(tab === "staff" && openStaffId) || (tab === "salary" && openPayId) ? PAGES[tab] : "Home"}</button><span class="ptitle">${esc(PAGES[tab] || "")}</span><span class="pgap"></span></header>`;
 }
 
@@ -963,7 +963,7 @@ document.addEventListener("click", async (e) => {
       renderTab();
     }
     else if (a === "reg-face") {
-      const { registerFace } = await import("./face.js?v=202612092028");
+      const { registerFace } = await import("./face.js?v=202612092032");
       const { list } = await registerFace(el.dataset.name);
       const del = await sb.from("face_templates").delete().eq("staff_id", el.dataset.id);
       if (del.error) throw del.error;
@@ -972,7 +972,7 @@ document.addEventListener("click", async (e) => {
       toast("Face registered");
       renderTab();
     } else if (a === "self-face") {
-      const { registerFace } = await import("./face.js?v=202612092028");
+      const { registerFace } = await import("./face.js?v=202612092032");
       const { list, photo } = await registerFace("");
       const ins = await sb.from("face_templates").insert(list.map((d, i) => ({ staff_id: me.id, descriptor: d, approved: false, photo: i === 0 ? photo : null })));
       if (ins.error) throw ins.error;
