@@ -65,6 +65,31 @@ Deno.serve(async (req) => {
       return c.challenge as string;
     };
 
+    // ---- the office approves a missed-tap correction ----
+    if (body.action === "apply_correction") {
+      if (!(me.role === "owner" || me.can_edit)) throw new Fail("You do not have permission to correct attendance.", 403);
+      const { data: c } = await db.from("corrections").select("*").eq("id", body.id).maybeSingle();
+      if (!c || c.status !== "pending") throw new Fail("This request was already handled.");
+      const dayStartC = new Date(`${c.day}T00:00:00${TZ_OFFSET}`).toISOString();
+      const dayEndC = new Date(new Date(dayStartC).getTime() + 86400000).toISOString();
+      const { data: have } = await db.from("attendance").select("kind").eq("staff_id", c.staff_id).gte("at", dayStartC).lt("at", dayEndC);
+      const hasIn = (have ?? []).some((h) => h.kind === "in"), hasOut = (have ?? []).some((h) => h.kind === "out");
+      const mk = (kind: string, time: string) => ({
+        staff_id: c.staff_id, kind, mode: "office", at: new Date(`${c.day}T${String(time).slice(0, 5)}:00${TZ_OFFSET}`).toISOString(),
+        note: `Corrected by the office: ${c.reason}`.slice(0, 300), status: "ok", review_status: "accepted", corrected_by: me.id,
+      });
+      const rowsToAdd = [];
+      if (c.in_time && !hasIn) rowsToAdd.push(mk("in", c.in_time));
+      if (c.out_time && !hasOut) rowsToAdd.push(mk("out", c.out_time));
+      if (!rowsToAdd.length) throw new Fail("That day already has the check-in and check-out. Reject this request, or ask them to ask for the missing one only.");
+      if (rowsToAdd.some((r) => new Date(r.at).getTime() > Date.now())) throw new Fail("A corrected time cannot be in the future.");
+      if (c.in_time && c.out_time && c.out_time <= c.in_time) throw new Fail("The check-out must be after the check-in.");
+      const { error: e1 } = await db.from("attendance").insert(rowsToAdd);
+      if (e1) throw new Fail(e1.message);
+      await db.from("corrections").update({ status: "approved", decided_by: me.id, decided_at: new Date().toISOString() }).eq("id", c.id);
+      return json({ ok: true, added: rowsToAdd.length });
+    }
+
     // ---- link this phone ----
     if (body.action === "reg_options") {
       const { data: existing } = await db.from("devices").select("id, credential_id").eq("staff_id", me.id);
