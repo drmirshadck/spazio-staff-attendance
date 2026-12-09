@@ -1,4 +1,5 @@
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
+import { startRegistration, startAuthentication } from "https://cdn.jsdelivr.net/npm/@simplewebauthn/browser@11/+esm";
 
 const CFG = window.SPAZIO_CFG;
 const sb = createClient(CFG.url, CFG.key, { auth: { persistSession: true, autoRefreshToken: true } });
@@ -41,8 +42,8 @@ function minutesOfDay(iso) {
 }
 
 // ---------- calling the server helper ----------
-async function callAdmin(body) {
-  const { data, error } = await sb.functions.invoke("admin-staff", { body });
+async function callFn(name, body) {
+  const { data, error } = await sb.functions.invoke(name, { body });
   if (error) {
     let msg = error.message;
     try { const j = await error.context.json(); if (j?.error) msg = j.error; } catch (_) {}
@@ -50,6 +51,74 @@ async function callAdmin(body) {
   }
   if (data?.error) throw new Error(data.error);
   return data;
+}
+const callAdmin = (body) => callFn("admin-staff", body);
+
+// ---------- phone link and check in/out ----------
+function deviceLabel() {
+  const ua = navigator.userAgent || "";
+  const os = /iPhone/.test(ua) ? "iPhone" : /iPad/.test(ua) ? "iPad" : /Android/.test(ua) ? "Android phone" : /Windows/.test(ua) ? "Windows PC" : /Mac/.test(ua) ? "Mac" : "Phone";
+  return os;
+}
+function getPosition() {
+  return new Promise((resolve) => {
+    if (!navigator.geolocation) return resolve(null);
+    navigator.geolocation.getCurrentPosition(
+      (p) => resolve({ lat: p.coords.latitude, lng: p.coords.longitude, accuracy: p.coords.accuracy }),
+      () => resolve(null),
+      { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
+  });
+}
+function checkinCardHTML(devices, mine) {
+  if (!devices.length) {
+    return `<div class="card"><h3>Link your phone</h3>
+      <p class="muted">Link this phone once. After the office approves it, you can check in and out with your phone's fingerprint or Face ID. Use your own phone, and only your own fingerprint or face should be saved on it.</p>
+      <button class="btn full" data-a="link-phone">Link this phone</button></div>`;
+  }
+  if (!devices.some((d) => d.approved)) {
+    return `<div class="card"><h3>Waiting for approval</h3><p class="muted">Your phone is linked. The office needs to approve it before you can check in.</p></div>`;
+  }
+  const last = mine[mine.length - 1];
+  const next = last && last.kind === "in" ? "out" : "in";
+  return `<div class="card"><h3>${next === "in" ? "Start your day" : "End your day"}</h3>
+    <label class="chk"><input type="checkbox" id="fieldMode"> I am on a field visit</label>
+    <div id="fieldNote" style="display:none"><input type="text" id="fieldText" placeholder="Where are you going?" maxlength="300"></div>
+    <button class="btn gold full" data-a="punch" data-kind="${next}">${next === "in" ? "Check in" : "Check out"}</button>
+    <p class="muted" id="punchMsg">You will be asked for your fingerprint or Face ID.</p></div>`;
+}
+async function doLinkPhone(btn) {
+  btn.disabled = true;
+  try {
+    const opts = await callFn("checkin", { action: "reg_options" });
+    const response = await startRegistration({ optionsJSON: opts });
+    await callFn("checkin", { action: "reg_verify", response, label: deviceLabel() });
+    toast("Phone linked. Waiting for the office to approve it.");
+    renderTab();
+  } catch (e) {
+    toast(e.name === "NotAllowedError" ? "Cancelled. Please try again and use your fingerprint or Face ID." : e.message, true);
+  } finally { btn.disabled = false; }
+}
+async function doPunch(btn) {
+  btn.disabled = true;
+  const msg = document.getElementById("punchMsg");
+  try {
+    const field = document.getElementById("fieldMode")?.checked;
+    const note = document.getElementById("fieldText")?.value || "";
+    if (msg) msg.textContent = "Getting your location…";
+    const pos = await getPosition();
+    if (msg) msg.textContent = "Now use your fingerprint or Face ID…";
+    const opts = await callFn("checkin", { action: "auth_options" });
+    const response = await startAuthentication({ optionsJSON: opts });
+    const r = await callFn("checkin", {
+      action: "punch", response, kind: btn.dataset.kind, mode: field ? "field" : "office", note,
+      lat: pos?.lat, lng: pos?.lng, accuracy: pos?.accuracy,
+    });
+    toast(`${r.kind === "in" ? "Checked in" : "Checked out"} at ${fmtTime(r.at)}${r.flag ? " (noted for the office)" : ""}`);
+    renderTab();
+  } catch (e) {
+    toast(e.name === "NotAllowedError" ? "Cancelled. Please try again." : e.message, true);
+    if (msg) msg.textContent = "You will be asked for your fingerprint or Face ID.";
+  } finally { btn.disabled = false; }
 }
 
 // ---------- start ----------
@@ -132,11 +201,16 @@ async function viewToday(v) {
   const from = dayStart(d).toISOString();
   const to = new Date(dayStart(d).getTime() + 86400000).toISOString();
 
+  const [{ data: myDevices }, { data: myRows }] = await Promise.all([
+    sb.from("devices").select("*").eq("staff_id", me.id),
+    sb.from("attendance").select("*").eq("staff_id", me.id).gte("at", from).lt("at", to).order("at"),
+  ]);
+  const cardHTML = `<div class="card"><h3 style="margin:0">${nice}</h3></div>` + checkinCardHTML(myDevices || [], myRows || []);
+
   if (!canView()) {
-    const { data: rows } = await sb.from("attendance").select("*").eq("staff_id", me.id).gte("at", from).lt("at", to).order("at");
+    const rows = myRows;
     v.innerHTML = `
-    <div class="card"><h3>${nice}</h3>
-      <p class="muted">Check in and check out will be switched on once your phone is linked. The office will let you know.</p></div>
+    ${cardHTML}
     <div class="card"><h3>My attendance today</h3>
       ${(rows || []).length ? `<table>${rows.map((r) => `<tr><td>${r.kind === "in" ? "Checked in" : "Checked out"}</td><td>${fmtTime(r.at)}</td></tr>`).join("")}</table>` : `<p class="muted">Nothing recorded yet.</p>`}
     </div>`;
@@ -174,6 +248,7 @@ async function viewToday(v) {
   });
 
   v.innerHTML = `
+  ${checkinCardHTML(myDevices || [], myRows || [])}
   <div class="card"><div class="row"><div><h3 style="margin:0">${nice}</h3><span class="muted">${esc(settings.company_name)}</span></div>
     <div><span class="pill good">${inCount} in</span> <span class="pill warn">${lateCount} late</span></div></div></div>
   <div class="card"><h3>Today</h3>
@@ -240,6 +315,8 @@ async function viewHours(v) {
 async function viewStaff(v) {
   if (openStaffId) return viewPerson(v, openStaffId);
   const { data } = await sb.from("staff").select("*").order("full_name");
+  const { data: pend } = await sb.from("devices").select("staff_id").eq("approved", false);
+  const waiting = new Set((pend || []).map((x) => x.staff_id));
   v.innerHTML = `
   <div class="card"><h3>Add staff</h3>
     <label>Name</label><input id="nName" type="text" autocomplete="off">
@@ -250,12 +327,15 @@ async function viewStaff(v) {
     <p class="muted">Tell them their email and first password. They can use the app straight away.</p></div>
   <div class="card"><h3>Everyone (${(data || []).length})</h3><div class="list">
     ${(data || []).map((p) => `<div class="item" data-a="open-person" data-id="${p.id}"><div><b>${esc(p.full_name)}</b><div class="muted">${esc(p.email)}</div></div>
-      <div>${p.role !== "staff" ? `<span class="pill">${esc(p.role)}</span> ` : ""}${p.active ? "" : `<span class="pill bad">Paused</span> `}<span class="pill">${p.hours_mode === "custom" ? "Own hours" : "Default hours"}</span></div></div>`).join("")}
+      <div>${p.role !== "staff" ? `<span class="pill">${esc(p.role)}</span> ` : ""}${p.active ? "" : `<span class="pill bad">Paused</span> `}${waiting.has(p.id) ? `<span class="pill warn">Phone waiting</span> ` : ""}<span class="pill">${p.hours_mode === "custom" ? "Own hours" : "Default hours"}</span></div></div>`).join("")}
   </div></div>`;
 }
 
 async function viewPerson(v, id) {
-  const [{ data: p }, scheds] = await Promise.all([sb.from("staff").select("*").eq("id", id).single(), loadSchedules()]);
+  const [{ data: p }, scheds, { data: devs }] = await Promise.all([
+    sb.from("staff").select("*").eq("id", id).single(), loadSchedules(),
+    sb.from("devices").select("*").eq("staff_id", id).order("created_at"),
+  ]);
   const owner = isOwner();
   const target = p.role === "owner";
   const locked = target && !owner;
@@ -265,6 +345,11 @@ async function viewPerson(v, id) {
     <div class="chk"><span class="pill ${p.active ? "good" : "bad"}">${p.active ? "Active" : "Paused"}</span></div>
     ${locked ? "" : `<button class="btn ghost small" data-a="toggle-active" data-id="${p.id}" data-active="${p.active}" ${p.id === me.id ? "disabled" : ""}>${p.active ? "Pause access" : "Resume access"}</button>
     <button class="btn ghost small" data-a="reset-pass" data-id="${p.id}">Set new password</button>`}
+  </div>
+  <div class="card"><h3>Phone</h3>
+    ${(devs || []).length ? (devs || []).map((d) => `<div class="row" style="padding:6px 0"><div><b>${esc(d.label || "Phone")}</b><div class="muted">Linked ${esc(new Date(d.created_at).toLocaleDateString("en-IN"))} · ${d.approved ? "Approved" : "Waiting for approval"}</div></div>
+      <div>${d.approved ? "" : `<button class="btn small" data-a="approve-device" data-id="${d.id}">Approve</button> `}<button class="btn danger small" data-a="remove-device" data-id="${d.id}">Remove</button></div></div>`).join("") : `<p class="muted">No phone linked yet.</p>`}
+    <p class="muted">Each person can have one phone. Remove it if they change phones, then they link the new one.</p>
   </div>
   <div class="card"><h3>What they can do</h3>
     ${[["can_view_all", "See everyone's attendance"], ["can_edit", "Correct attendance times"], ["can_download", "Download reports"]].map(([k, l]) => `<label class="chk"><input type="checkbox" data-perm="${k}" ${p[k] ? "checked" : ""} ${target || locked ? "disabled" : ""}> ${l}</label>`).join("")}
@@ -318,6 +403,20 @@ document.addEventListener("click", async (e) => {
   const view = document.getElementById("view");
   try {
     if (a === "signout") { await sb.auth.signOut(); me = null; renderLogin(); }
+    else if (a === "link-phone") await doLinkPhone(el);
+    else if (a === "punch") await doPunch(el);
+    else if (a === "approve-device") {
+      const { error } = await sb.from("devices").update({ approved: true }).eq("id", el.dataset.id);
+      if (error) throw error;
+      toast("Phone approved");
+      renderTab();
+    } else if (a === "remove-device") {
+      if (!confirm("Remove this phone? The person will need to link a phone again.")) return;
+      const { error } = await sb.from("devices").delete().eq("id", el.dataset.id);
+      if (error) throw error;
+      toast("Phone removed");
+      renderTab();
+    }
     else if (a === "open-person") { openStaffId = el.dataset.id; renderTab(); }
     else if (a === "back-staff") { openStaffId = null; renderTab(); }
     else if (a === "save-default") {
@@ -397,6 +496,7 @@ document.addEventListener("change", async (e) => {
     } catch (err) { toast(err.message, true); }
     return;
   }
+  if (e.target.id === "fieldMode") { document.getElementById("fieldNote").style.display = e.target.checked ? "block" : "none"; return; }
   const off = e.target.closest(".days .off");
   if (off) off.closest(".d").classList.toggle("off", off.checked);
 });
