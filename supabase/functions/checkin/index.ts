@@ -36,6 +36,13 @@ function haversine(lat1: number, lon1: number, lat2: number, lon2: number) {
   return 2 * R * Math.asin(Math.sqrt(a));
 }
 
+const FACE_LIMIT = 0.5; // smaller = more alike; 0.5 is strict
+const toMin = (t: string) => { const [h, m] = String(t).slice(0, 5).split(":").map(Number); return h * 60 + m; };
+const fmt12 = (t: string) => { const [h, m] = String(t).slice(0, 5).split(":").map(Number); return `${((h + 11) % 12) + 1}:${String(m).padStart(2, "0")} ${h >= 12 ? "PM" : "AM"}`; };
+function faceDistance(a: number[], b: number[]) {
+  let s = 0; for (let i = 0; i < a.length; i++) s += (a[i] - b[i]) ** 2; return Math.sqrt(s);
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   try {
@@ -136,7 +143,8 @@ Deno.serve(async (req) => {
       const lat = Number(body.lat), lng = Number(body.lng), acc = Number(body.accuracy);
       const haveLoc = Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180;
       let distance: number | null = null;
-      const flags: string[] = [];
+      const blocks: string[] = []; // problems that stop a check-in once strict mode is on
+      const notes: string[] = [];  // things the director should see, never blocking
       if (haveLoc && settings.office_lat != null) {
         distance = haversine(lat, lng, settings.office_lat, settings.office_lng);
       }
@@ -149,20 +157,86 @@ Deno.serve(async (req) => {
           : Number.isFinite(acc) && acc > 200 ? "Your location is not accurate enough. Try near a window or outside."
           : distance! > settings.radius_m ? `You are about ${Math.round(distance!)} m from the office. Use Field visit if you are on a visit.`
           : null;
-        if (problem) {
-          if (settings.trial_mode) flags.push(problem); // trial period: record but flag, never block
-          else throw new Fail(problem);
+        if (problem) blocks.push(problem);
+      }
+
+      // signs of a faked or weak location
+      if (haveLoc) {
+        if (Number.isFinite(acc) && acc > 100 && acc <= 200) notes.push("Weak location signal");
+        const { data: recent } = await db.from("attendance").select("lat, lng, at").eq("staff_id", me.id)
+          .not("lat", "is", null).order("at", { ascending: false }).limit(4);
+        if ((recent ?? []).some((r) => Math.abs(r.lat - lat) < 1e-7 && Math.abs(r.lng - lng) < 1e-7)) {
+          notes.push("Exactly the same location as an earlier check-in (possible fake location)");
+        }
+        const prev = (recent ?? [])[0];
+        if (prev) {
+          const hours = (Date.now() - new Date(prev.at).getTime()) / 3600000;
+          const km = haversine(lat, lng, prev.lat, prev.lng) / 1000;
+          if (hours > 0 && km > 2 && km / hours > 150) notes.push("Moved impossibly fast since the last check-in");
         }
       }
 
+      // face check
+      let faceDist: number | null = null;
+      if (settings.face_required) {
+        const { data: tpl } = await db.from("face_templates").select("descriptor").eq("staff_id", me.id);
+        const d = body.face?.descriptor;
+        if (!tpl?.length) blocks.push("Your face is not registered yet. Please ask the office to register it.");
+        else if (!Array.isArray(d) || d.length !== 128 || d.some((x: unknown) => typeof x !== "number")) blocks.push("A face check is needed. Please try again.");
+        else {
+          faceDist = Math.min(...tpl.map((t) => faceDistance(d, t.descriptor as number[])));
+          if (!body.face?.live) blocks.push("The live check (blink or head turn) was not completed.");
+          if (faceDist > FACE_LIMIT) blocks.push("Your face did not match the registered photos.");
+        }
+      }
+
+      // trial: record but flag. strict: stop.
+      if (blocks.length && !settings.trial_mode) throw new Fail(blocks[0]);
+
+      // leaving early
+      if (kind === "out" && mode !== "field") {
+        const dow = new Date(`${todayIST}T12:00:00${TZ_OFFSET}`).getUTCDay();
+        const q = db.from("schedules").select("*").eq("day_of_week", dow);
+        const { data: sc } = await (me.hours_mode === "custom" ? q.eq("staff_id", me.id) : q.is("staff_id", null));
+        const todays = (sc ?? [])[0] ?? null;
+        const parts = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: settings.timezone }).format(new Date()).split(":");
+        const nowMin = Number(parts[0]) * 60 + Number(parts[1]);
+        if (todays && !todays.is_off && todays.end_time && nowMin < toMin(todays.end_time) - 5) {
+          notes.push(`Left early (closing time is ${fmt12(todays.end_time)})`);
+        }
+      }
+
+      // selfie (kept 90 days)
+      let selfiePath: string | null = null;
+      const img = String(body.face?.selfie ?? "");
+      if (settings.face_required && img.startsWith("data:image/jpeg;base64,") && img.length < 200000) {
+        const bytes = Uint8Array.from(atob(img.split(",")[1]), (c) => c.charCodeAt(0));
+        const path = `${me.id}/${Date.now()}.jpg`;
+        const up = await db.storage.from("selfies").upload(path, bytes, { contentType: "image/jpeg" });
+        if (!up.error) selfiePath = path;
+      }
+
+      const flags = [...blocks, ...notes];
       const status = flags.length ? "flagged" : "ok";
       const { data: row, error } = await db.from("attendance").insert({
         staff_id: me.id, kind, mode, note: note || null,
         lat: haveLoc ? lat : null, lng: haveLoc ? lng : null,
         accuracy_m: Number.isFinite(acc) ? acc : null, distance_m: distance,
         device_id: dev.id, status, flag_reason: flags.join("; ") || null,
+        selfie_path: selfiePath, face_distance: faceDist,
       }).select("at").single();
       if (error) throw new Fail(error.message);
+
+      // tidy up: remove selfies older than 90 days (a few at a time)
+      try {
+        const cutoff = new Date(Date.now() - 90 * 86400000).toISOString();
+        const { data: old } = await db.from("attendance").select("id, selfie_path").not("selfie_path", "is", null).lt("at", cutoff).limit(40);
+        if (old?.length) {
+          await db.storage.from("selfies").remove(old.map((o) => o.selfie_path as string));
+          await db.from("attendance").update({ selfie_path: null }).in("id", old.map((o) => o.id));
+        }
+      } catch (_) { /* tidy-up is best effort */ }
+
       return json({ ok: true, kind, at: row.at, status, flag: flags[0] ?? null });
     }
 

@@ -74,6 +74,9 @@ const ICON = {
   staff: '<svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5M16 4.8a3.3 3.3 0 0 1 0 6.4M18 14.8c2 .6 3.2 2.3 3.5 5.2"/></svg>',
   hours: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg>',
   office: '<svg viewBox="0 0 24 24"><path d="M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.5C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>',
+  review: '<svg viewBox="0 0 24 24"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg>',
+  report: '<svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6zM14 3v5h5M9 13h6M9 17h6"/></svg>',
+  settings: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',
   touch: '<svg viewBox="0 0 24 24"><path d="M12 11v3a8 8 0 0 1-1.5 4.7M8.5 13.5c0 2.6-.6 4.6-1.8 6.3M15.5 12v1.5c0 2.3-.4 4.2-1.2 5.8M5 9.5a7 7 0 0 1 13.4-2.7M5.2 14c.2-1.2.3-2 .3-3M18.8 11.2c.2 1.4.2 2.7 0 4"/><path d="M12 8a3.5 3.5 0 0 0-3.5 3.5"/></svg>',
 };
 function greeting() {
@@ -123,6 +126,12 @@ async function doPunch(btn) {
   btn.disabled = true;
   const msg = document.getElementById("punchMsg");
   try {
+    let face = null;
+    if (settings?.face_required) {
+      if (msg) msg.textContent = "Opening the camera…";
+      const { liveFace } = await import("./face.js");
+      face = await liveFace();
+    }
     const field = document.getElementById("fieldMode")?.checked;
     const note = document.getElementById("fieldText")?.value || "";
     if (msg) msg.textContent = "Getting your location…";
@@ -132,7 +141,7 @@ async function doPunch(btn) {
     const response = await startAuthentication({ optionsJSON: opts });
     const r = await callFn("checkin", {
       action: "punch", response, kind: btn.dataset.kind, mode: field ? "field" : "office", note,
-      lat: pos?.lat, lng: pos?.lng, accuracy: pos?.accuracy,
+      lat: pos?.lat, lng: pos?.lng, accuracy: pos?.accuracy, face,
     });
     toast(`${r.kind === "in" ? "Checked in" : "Checked out"} at ${fmtTime(r.at)}${r.flag ? " (noted for the office)" : ""}`);
     renderTab();
@@ -184,7 +193,10 @@ function renderLogin(message = "") {
 
 function renderShell() {
   const tabs = [["today", "Today"]];
-  if (isAdmin()) tabs.push(["staff", "Staff"], ["hours", "Hours"], ["office", "Office"]);
+  if (canView()) tabs.push(["review", "Review"]);
+  if (isAdmin()) tabs.push(["staff", "Staff"]);
+  if (canView() && (isOwner() || me.can_download)) tabs.push(["report", "Report"]);
+  if (isAdmin()) tabs.push(["settings", "Settings"]);
   app.innerHTML = `
   <header class="top"><div class="hb"><img class="hmark" src="assets/logo-mark-white.png" alt="Spazio"><span class="hstaff">STAFF</span></div><button data-a="signout">Sign out</button></header>
   <main id="view"></main>
@@ -199,9 +211,10 @@ async function renderTab() {
   v.innerHTML = `<p class="muted">Loading…</p>`;
   try {
     if (tab === "today") await viewToday(v);
+    else if (tab === "review") await viewReview(v);
     else if (tab === "staff") await viewStaff(v);
-    else if (tab === "hours") await viewHours(v);
-    else if (tab === "office") await viewOffice(v);
+    else if (tab === "report") await viewReport(v);
+    else if (tab === "settings") await viewSettings(v);
   } catch (e) { v.innerHTML = `<div class="card err">${esc(e.message)}</div>`; }
 }
 
@@ -222,9 +235,10 @@ async function viewToday(v) {
   const from = dayStart(d).toISOString();
   const to = new Date(dayStart(d).getTime() + 86400000).toISOString();
 
-  const [{ data: myDevices }, { data: myRows }] = await Promise.all([
+  const [{ data: myDevices }, { data: myRows }, { data: myLeaves }] = await Promise.all([
     sb.from("devices").select("*").eq("staff_id", me.id),
     sb.from("attendance").select("*").eq("staff_id", me.id).gte("at", from).lt("at", to).order("at"),
+    sb.from("leave_requests").select("*").eq("staff_id", me.id).order("from_day", { ascending: false }).limit(8),
   ]);
   const hero = checkinCardHTML(myDevices || [], myRows || []);
 
@@ -232,16 +246,20 @@ async function viewToday(v) {
     const rows = myRows || [];
     v.innerHTML = `${hero}
     <div class="sect">My day</div>
-    <div class="card">${rows.length ? rows.map((r) => `<div class="log"><span>${r.kind === "in" ? "Checked in" : "Checked out"}</span><b>${fmtTime(r.at)}</b></div>`).join("") : `<p class="muted" style="margin:0">Nothing recorded yet.</p>`}</div>`;
+    <div class="card">${rows.length ? rows.map((r) => `<div class="log"><span>${r.kind === "in" ? "Checked in" : "Checked out"}</span><b>${fmtTime(r.at)}</b></div>`).join("") : `<p class="muted" style="margin:0">Nothing recorded yet.</p>`}</div>
+    ${leaveCardHTML(myLeaves || [])}`;
     return;
   }
 
-  const [st, at, scheds, hol] = await Promise.all([
+  const [st, at0, scheds, hol, lv] = await Promise.all([
     sb.from("staff").select("*").eq("active", true).order("full_name"),
     sb.from("attendance").select("*").gte("at", from).lt("at", to).order("at"),
     loadSchedules(),
     sb.from("holidays").select("*").eq("day", d).maybeSingle(),
+    sb.from("leave_requests").select("staff_id").eq("status", "approved").lte("from_day", d).gte("to_day", d),
   ]);
+  const at = { data: (at0.data || []).filter((r) => r.review_status !== "rejected") };
+  const onLeave = new Set((lv.data || []).map((x) => x.staff_id));
   const people = st.data || [];
   const dow = dowOf(d);
   const nowMin = minutesOfDay(new Date().toISOString());
@@ -255,6 +273,7 @@ async function viewToday(v) {
     let pill = `<span class="pill">Not yet</span>`;
     if (hol.data) pill = `<span class="pill">Holiday</span>`;
     else if (sc?.is_off) pill = `<span class="pill">Day off</span>`;
+    else if (onLeave.has(p.id) && !first) pill = `<span class="pill">On leave</span>`;
     else if (first) {
       inCount++;
       const late = sc?.start_time && minutesOfDay(first.at) > toMin(sc.start_time) + (sc.late_after_min || 0);
@@ -274,7 +293,155 @@ async function viewToday(v) {
     <div class="stat"><b>${people.length}</b><span>Team</span></div>
   </div>
   <div class="sect">Team today</div>
-  ${people.length ? `<div class="people">${rows.join("")}</div>` : `<div class="card"><p class="muted" style="margin:0">No staff added yet. Add them in the Staff tab.</p></div>`}`;
+  ${people.length ? `<div class="people">${rows.join("")}</div>` : `<div class="card"><p class="muted" style="margin:0">No staff added yet. Add them in the Staff tab.</p></div>`}
+  ${leaveCardHTML(myLeaves || [])}`;
+}
+
+
+// ---------- LEAVE ----------
+function leaveCardHTML(list) {
+  const nice = (d) => new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short" }).format(new Date(`${d}T12:00:00`));
+  const pill = (st) => `<span class="pill ${st === "approved" ? "good" : st === "rejected" ? "bad" : "warn"}">${st === "pending" ? "Waiting" : st[0].toUpperCase() + st.slice(1)}</span>`;
+  return `<div class="sect">Leave</div>
+  <div class="card">
+    ${list.length ? list.map((l) => `<div class="log"><div><b>${nice(l.from_day)}${l.to_day !== l.from_day ? " – " + nice(l.to_day) : ""}</b><div class="muted">${esc(l.reason || "")}</div></div><div>${pill(l.status)}${l.status === "pending" ? ` <button class="btn danger small" data-a="cancel-leave" data-id="${l.id}">Cancel</button>` : ""}</div></div>`).join("") : `<p class="muted" style="margin:0 0 8px">No leave requests.</p>`}
+    <label>From</label><input type="date" id="lvFrom"><label>To</label><input type="date" id="lvTo">
+    <label>Reason (optional)</label><input type="text" id="lvWhy" maxlength="200">
+    <button class="btn full" data-a="send-leave">Ask for leave</button>
+  </div>`;
+}
+
+// ---------- REVIEW (flags and leave requests) ----------
+async function viewReview(v) {
+  const [fl, lv] = await Promise.all([
+    sb.from("attendance").select("*, staff:staff!attendance_staff_id_fkey(full_name)").eq("status", "flagged").is("review_status", null).order("at", { ascending: false }).limit(100),
+    sb.from("leave_requests").select("*, staff:staff!leave_requests_staff_id_fkey(full_name)").eq("status", "pending").order("created_at"),
+  ]);
+  if (fl.error) throw fl.error;
+  const canEdit = isOwner() || me.can_edit;
+  const when = (iso) => new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true, timeZone: settings.timezone }).format(new Date(iso));
+  const nice = (d) => new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short" }).format(new Date(`${d}T12:00:00`));
+  const flags = fl.data || [], leaves = lv.data || [];
+  v.innerHTML = `
+  <div class="hello" style="text-align:center;padding:14px 0 6px"><h1>Review</h1><p>${flags.length} to check · ${leaves.length} leave request${leaves.length === 1 ? "" : "s"}</p></div>
+  ${leaves.length ? `<div class="sect">Leave requests</div>${leaves.map((l) => `<div class="card"><div class="row"><div><b>${esc(l.staff?.full_name || "")}</b><div class="muted">${nice(l.from_day)}${l.to_day !== l.from_day ? " – " + nice(l.to_day) : ""}${l.reason ? " · " + esc(l.reason) : ""}</div></div>
+    ${isAdmin() ? `<div><button class="btn small" data-a="leave-decide" data-id="${l.id}" data-st="approved">Approve</button> <button class="btn danger small" data-a="leave-decide" data-id="${l.id}" data-st="rejected">Reject</button></div>` : ""}</div></div>`).join("")}` : ""}
+  <div class="sect">Check-ins to look at</div>
+  ${flags.length ? flags.map((f) => `<div class="card flag">
+    <div class="row"><div><b>${esc(f.staff?.full_name || "")}</b><div class="muted">${f.kind === "in" ? "Check in" : "Check out"} · ${when(f.at)}${f.mode === "field" ? " · Field visit" : ""}</div></div>
+      ${f.selfie_path ? `<img class="selfie" data-selfie="${esc(f.selfie_path)}" alt="Selfie">` : ""}</div>
+    <ul class="why">${String(f.flag_reason || "").split("; ").filter(Boolean).map((x) => `<li>${esc(x)}</li>`).join("")}</ul>
+    ${f.note ? `<p class="muted">Note: ${esc(f.note)}</p>` : ""}
+    ${f.face_distance != null ? `<p class="muted">Face difference: ${Number(f.face_distance).toFixed(2)} (below 0.50 is a match)</p>` : ""}
+    ${canEdit ? `<div class="row" style="justify-content:flex-start;gap:8px;margin-top:8px"><button class="btn small" data-a="flag-decide" data-id="${f.id}" data-st="accepted">It is fine</button><button class="btn danger small" data-a="flag-decide" data-id="${f.id}" data-st="rejected">Not valid</button></div>` : ""}
+  </div>`).join("") : `<div class="card"><p class="muted" style="margin:0">Nothing to check. All good.</p></div>`}`;
+  v.querySelectorAll("img[data-selfie]").forEach(async (img) => {
+    const { data } = await sb.storage.from("selfies").createSignedUrl(img.dataset.selfie, 600);
+    if (data?.signedUrl) img.src = data.signedUrl;
+  });
+}
+
+// ---------- SETTINGS (rules, office, hours) ----------
+async function viewSettings(v) {
+  v.innerHTML = `<div id="sRules"></div><div id="sOffice"></div><div id="sHours"></div>`;
+  const s = settings;
+  document.getElementById("sRules").innerHTML = `
+  <div class="card"><h3>Check-in rules</h3>
+    <label class="chk"><input type="radio" name="rmode" value="trial" ${s.trial_mode ? "checked" : ""}> <span><b>Trial</b><br><span class="muted">Problems are only marked for you to review. Nobody is stopped.</span></span></label>
+    <label class="chk"><input type="radio" name="rmode" value="strict" ${s.trial_mode ? "" : "checked"}> <span><b>Strict</b><br><span class="muted">A check-in is refused if the location or face is wrong.</span></span></label>
+    <label class="chk" style="margin-top:14px"><input type="checkbox" id="faceReq" ${s.face_required ? "checked" : ""}> <span><b>Live selfie and face match</b><br><span class="muted">Staff blink or turn their head, and the face is compared with the photos registered at the office (Staff, then the person, then Face).</span></span></label>
+    <button class="btn full" data-a="save-rules">Save rules</button>
+  </div>`;
+  await viewOffice(document.getElementById("sOffice"));
+  await viewHours(document.getElementById("sHours"));
+}
+
+// ---------- REPORT (Excel) ----------
+async function viewReport(v) {
+  const now = todayStr().slice(0, 7);
+  v.innerHTML = `<div class="hello" style="text-align:center;padding:14px 0 6px"><h1>Report</h1><p>Monthly attendance as an Excel file</p></div>
+  <div class="card"><label>Month</label><input type="month" id="rpMonth" value="${now}" max="${now}">
+    <button class="btn full" data-a="download-report">Download Excel</button>
+    <p class="muted">One sheet with a summary for each person, and one with every day.</p></div>`;
+}
+function loadXlsx() {
+  if (window.XLSX) return Promise.resolve();
+  return new Promise((res, rej) => {
+    const sc = document.createElement("script");
+    sc.src = "https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js";
+    sc.onload = res; sc.onerror = () => rej(new Error("Could not load the Excel tool. Check the internet and try again."));
+    document.head.appendChild(sc);
+  });
+}
+async function pagedAttendance(fromISO, toISO) {
+  const out = [];
+  for (let i = 0; ; i += 1000) {
+    const { data, error } = await sb.from("attendance").select("*").gte("at", fromISO).lt("at", toISO).order("at").range(i, i + 999);
+    if (error) throw error;
+    out.push(...data);
+    if (data.length < 1000) break;
+  }
+  return out;
+}
+async function downloadReport(month) {
+  await loadXlsx();
+  const [y, m] = month.split("-").map(Number);
+  const first = `${month}-01`;
+  const last = new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
+  const today = todayStr();
+  const endDay = last < today ? last : today;
+  const fromISO = dayStart(first).toISOString();
+  const toISO = new Date(dayStart(last).getTime() + 86400000).toISOString();
+  const [stf, att, scheds, hol, lv] = await Promise.all([
+    sb.from("staff").select("*").order("full_name"),
+    pagedAttendance(fromISO, toISO),
+    loadSchedules(),
+    sb.from("holidays").select("*").gte("day", first).lte("day", last),
+    sb.from("leave_requests").select("*").eq("status", "approved").lte("from_day", last).gte("to_day", first),
+  ]);
+  const tz = settings.timezone || "Asia/Kolkata";
+  const dKey = (iso) => new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(new Date(iso));
+  const holidays = new Map((hol.data || []).map((h) => [h.day, h.name]));
+  const good = att.filter((r) => r.review_status !== "rejected");
+  const daily = [], summary = [];
+  for (const p of (stf.data || []).filter((x) => x.active || good.some((r) => r.staff_id === x.id))) {
+    const sum = { name: p.full_name, code: p.employee_code || "", work: 0, present: 0, late: 0, absent: 0, leave: 0, field: 0, early: 0, mins: 0 };
+    for (let dt = first; dt <= endDay; dt = new Date(new Date(`${dt}T12:00:00Z`).getTime() + 86400000).toISOString().slice(0, 10)) {
+      const dow = new Date(`${dt}T12:00:00Z`).getUTCDay();
+      const sc = scheduleFor(p, scheds, dow);
+      const rows = good.filter((r) => r.staff_id === p.id && dKey(r.at) === dt);
+      const fin = rows.find((r) => r.kind === "in"), fout = [...rows].reverse().find((r) => r.kind === "out");
+      const onLeave = (lv.data || []).some((l) => l.staff_id === p.id && l.from_day <= dt && l.to_day >= dt);
+      const notes = [...new Set(rows.flatMap((r) => String(r.flag_reason || "").split("; ").filter(Boolean)))];
+      let status;
+      if (holidays.has(dt)) status = "Holiday: " + holidays.get(dt);
+      else if (!sc || sc.is_off) status = fin ? "Present (day off)" : "Day off";
+      else {
+        sum.work++;
+        if (fin) {
+          const late = sc.start_time && minutesOfDay(fin.at) > toMin(sc.start_time) + (sc.late_after_min || 0);
+          status = late ? "Late" : "Present"; sum.present++; if (late) sum.late++;
+        } else if (onLeave) { status = "Leave"; sum.leave++; }
+        else { status = "Absent"; sum.absent++; }
+      }
+      if (fin && rows.some((r) => r.mode === "field")) sum.field++;
+      if (notes.some((n) => n.startsWith("Left early"))) sum.early++;
+      let hrs = "";
+      if (fin && fout) { const mm = Math.round((new Date(fout.at) - new Date(fin.at)) / 60000); sum.mins += mm; hrs = Math.round((mm / 60) * 100) / 100; }
+      if (fin || status === "Absent" || status === "Leave" || status === "Late") {
+        daily.push([dt, p.full_name, status, fin ? fmtTime(fin.at) : "", fout ? fmtTime(fout.at) : "", hrs, rows.some((r) => r.mode === "field") ? "Yes" : "", notes.join("; ")]);
+      }
+    }
+    summary.push([sum.name, sum.code, sum.work, sum.present, sum.late, sum.absent, sum.leave, sum.field, sum.early, Math.round((sum.mins / 60) * 10) / 10]);
+  }
+  const wb = XLSX.utils.book_new();
+  const ws1 = XLSX.utils.aoa_to_sheet([["Name", "Code", "Working days", "Present", "Late", "Absent", "Leave", "Field visits", "Left early", "Total hours"], ...summary]);
+  ws1["!cols"] = [{ wch: 24 }, { wch: 10 }, ...Array(8).fill({ wch: 13 })];
+  const ws2 = XLSX.utils.aoa_to_sheet([["Date", "Name", "Status", "In", "Out", "Hours", "Field visit", "Notes"], ...daily]);
+  ws2["!cols"] = [{ wch: 12 }, { wch: 24 }, { wch: 22 }, { wch: 11 }, { wch: 11 }, { wch: 8 }, { wch: 11 }, { wch: 60 }];
+  XLSX.utils.book_append_sheet(wb, ws1, "Summary");
+  XLSX.utils.book_append_sheet(wb, ws2, "Daily");
+  XLSX.writeFile(wb, `Spazio attendance ${month}.xlsx`);
 }
 
 // ---------- hours editor (used for the default and for one person) ----------
@@ -353,10 +520,12 @@ async function viewStaff(v) {
 }
 
 async function viewPerson(v, id) {
-  const [{ data: p }, scheds, { data: devs }] = await Promise.all([
+  const [{ data: p }, scheds, { data: devs }, faceRes] = await Promise.all([
     sb.from("staff").select("*").eq("id", id).single(), loadSchedules(),
     sb.from("devices").select("*").eq("staff_id", id).order("created_at"),
+    sb.from("face_templates").select("id", { count: "exact", head: true }).eq("staff_id", id),
   ]);
+  const faces = faceRes.count || 0;
   const owner = isOwner();
   const target = p.role === "owner";
   const locked = target && !owner;
@@ -371,6 +540,11 @@ async function viewPerson(v, id) {
     ${(devs || []).length ? (devs || []).map((d) => `<div class="row" style="padding:6px 0"><div><b>${esc(d.label || "Phone")}</b><div class="muted">Linked ${esc(new Date(d.created_at).toLocaleDateString("en-IN"))} · ${d.approved ? "Approved" : "Waiting for approval"}</div></div>
       <div>${d.approved ? "" : `<button class="btn small" data-a="approve-device" data-id="${d.id}">Approve</button> `}<button class="btn danger small" data-a="remove-device" data-id="${d.id}">Remove</button></div></div>`).join("") : `<p class="muted">No phone linked yet.</p>`}
     <p class="muted">Each person can have one phone. Remove it if they change phones, then they link the new one.</p>
+  </div>
+  <div class="card"><h3>Face</h3>
+    <p class="muted">${faces ? `Registered (${faces} photos).` : "Not registered yet."} Do this at the office, with the person in front of you. The camera takes five clear photos.</p>
+    <button class="btn small" data-a="reg-face" data-id="${p.id}" data-name="${esc(p.full_name)}">${faces ? "Register again" : "Register face"}</button>
+    ${faces ? `<button class="btn danger small" data-a="del-face" data-id="${p.id}">Remove face</button>` : ""}
   </div>
   <div class="card"><h3>What they can do</h3>
     ${[["can_view_all", "See everyone's attendance"], ["can_edit", "Correct attendance times"], ["can_download", "Download reports"]].map(([k, l]) => `<label class="chk"><input type="checkbox" data-perm="${k}" ${p[k] ? "checked" : ""} ${target || locked ? "disabled" : ""}> ${l}</label>`).join("")}
@@ -410,7 +584,7 @@ async function viewOffice(v) {
     if (circle) circle.setLatLng([la, ln]).setRadius(r); else circle = L.circle([la, ln], { radius: r }).addTo(map);
   };
   map.on("click", (e) => place(e.latlng.lat, e.latlng.lng));
-  v.__place = place;
+  window.__place = place;
   document.getElementById("oRad").addEventListener("input", () => circle && circle.setRadius(Number(document.getElementById("oRad").value) || 150));
 }
 
@@ -437,6 +611,62 @@ document.addEventListener("click", async (e) => {
       if (error) throw error;
       toast("Phone removed");
       renderTab();
+    }
+    else if (a === "reg-face") {
+      const { registerFace } = await import("./face.js");
+      const list = await registerFace(el.dataset.name);
+      const del = await sb.from("face_templates").delete().eq("staff_id", el.dataset.id);
+      if (del.error) throw del.error;
+      const ins = await sb.from("face_templates").insert(list.map((d) => ({ staff_id: el.dataset.id, descriptor: d })));
+      if (ins.error) throw ins.error;
+      toast("Face registered");
+      renderTab();
+    } else if (a === "del-face") {
+      if (!confirm("Remove this person's registered face?")) return;
+      const { error } = await sb.from("face_templates").delete().eq("staff_id", el.dataset.id);
+      if (error) throw error;
+      toast("Face removed");
+      renderTab();
+    } else if (a === "send-leave") {
+      const from = document.getElementById("lvFrom").value, to = document.getElementById("lvTo").value || from;
+      if (!from) return toast("Pick the first day", true);
+      if (to < from) return toast("The last day cannot be before the first day", true);
+      const { error } = await sb.from("leave_requests").insert({ staff_id: me.id, from_day: from, to_day: to, reason: document.getElementById("lvWhy").value.trim() || null });
+      if (error) throw error;
+      toast("Leave request sent");
+      renderTab();
+    } else if (a === "cancel-leave") {
+      const { error } = await sb.from("leave_requests").delete().eq("id", el.dataset.id);
+      if (error) throw error;
+      renderTab();
+    } else if (a === "leave-decide") {
+      const { error } = await sb.from("leave_requests").update({ status: el.dataset.st, decided_by: me.id, decided_at: new Date().toISOString() }).eq("id", el.dataset.id);
+      if (error) throw error;
+      toast(el.dataset.st === "approved" ? "Leave approved" : "Leave rejected");
+      renderTab();
+    } else if (a === "flag-decide") {
+      const { error } = await sb.from("attendance").update({ review_status: el.dataset.st, reviewed_by: me.id, reviewed_at: new Date().toISOString() }).eq("id", el.dataset.id);
+      if (error) throw error;
+      toast(el.dataset.st === "accepted" ? "Marked as fine" : "Marked as not valid");
+      renderTab();
+    } else if (a === "save-rules") {
+      const strict = document.querySelector('input[name="rmode"][value="strict"]').checked;
+      const faceReq = document.getElementById("faceReq").checked;
+      if (strict && faceReq) {
+        const [{ data: act }, { data: fc }] = await Promise.all([sb.from("staff").select("id").eq("active", true).neq("role", "owner"), sb.from("face_templates").select("staff_id")]);
+        const have = new Set((fc || []).map((x) => x.staff_id));
+        const miss = (act || []).filter((x) => !have.has(x.id)).length;
+        if (miss && !confirm(`${miss} staff have no registered face yet. In Strict mode they will not be able to check in. Save anyway?`)) return;
+      }
+      const patch = { trial_mode: !strict, face_required: faceReq, updated_at: new Date().toISOString() };
+      const { error } = await sb.from("settings").update(patch).eq("id", 1);
+      if (error) throw error;
+      settings = { ...settings, ...patch };
+      toast("Rules saved");
+    } else if (a === "download-report") {
+      el.disabled = true;
+      try { await downloadReport(document.getElementById("rpMonth").value || todayStr().slice(0, 7)); toast("Report downloaded"); }
+      finally { el.disabled = false; }
     }
     else if (a === "open-person") { openStaffId = el.dataset.id; renderTab(); }
     else if (a === "back-staff") { openStaffId = null; renderTab(); }
@@ -488,7 +718,7 @@ document.addEventListener("click", async (e) => {
       toast("Hours saved");
     } else if (a === "use-here") {
       navigator.geolocation.getCurrentPosition(
-        (pos) => { view.__place(pos.coords.latitude, pos.coords.longitude); map.setView([pos.coords.latitude, pos.coords.longitude], 18); },
+        (pos) => { window.__place(pos.coords.latitude, pos.coords.longitude); map.setView([pos.coords.latitude, pos.coords.longitude], 18); },
         () => toast("Could not get your location. Allow location for this page and try again.", true),
         { enableHighAccuracy: true, timeout: 15000 });
     } else if (a === "save-office") {
