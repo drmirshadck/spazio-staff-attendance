@@ -164,7 +164,7 @@ async function doPunch(btn) {
     let face = null;
     if (settings?.face_required) {
       if (msg) msg.textContent = "Opening the camera…";
-      const { liveFace } = await import("./face.js?v=202612090959");
+      const { liveFace } = await import("./face.js?v=202612091001");
       face = await liveFace();
     }
     const field = document.getElementById("fieldMode")?.checked;
@@ -278,12 +278,20 @@ async function viewHome(v) {
     settings.face_required ? sb.from("face_templates").select("id, approved").eq("staff_id", me.id) : Promise.resolve({ data: [] }),
     canView() ? Promise.all([
       cnt(sb.from("attendance").select("id", { count: "exact", head: true }).eq("status", "flagged").is("review_status", null)),
-      cnt(sb.from("leave_requests").select("id", { count: "exact", head: true }).eq("status", "pending")),
-      cnt(sb.from("corrections").select("id", { count: "exact", head: true }).eq("status", "pending")),
-    ]) : Promise.resolve([0, 0, 0]),
+      sb.from("leave_requests").select("*, staff:staff!leave_requests_staff_id_fkey(full_name)").eq("status", "pending").order("created_at"),
+      sb.from("corrections").select("*, staff:staff!corrections_staff_id_fkey(full_name)").eq("status", "pending").order("created_at"),
+    ]) : Promise.resolve([0, { data: [] }, { data: [] }]),
     cnt(sb.from("notices").select("id", { count: "exact", head: true }).gte("created_at", new Date(Date.now() - 3 * 86400000).toISOString())),
   ]);
-  const review = rv.reduce((t, x) => t + x, 0);
+  const pendLeave = rv[1].data || [], pendCorr = rv[2].data || [];
+  const review = rv[0] + pendLeave.length + pendCorr.length;
+  const canFix = isOwner() || me.can_edit;
+  const waiting = [
+    ...pendLeave.map((l) => `<div class="card"><div class="row"><div><b>${esc(l.staff?.full_name || "")}</b> <span class="pill warn">Leave</span><div class="muted">${niceDay(l.from_day)}${l.to_day !== l.from_day ? " – " + niceDay(l.to_day) : ""}${l.reason ? " · " + esc(l.reason) : ""}</div></div>
+      ${isAdmin() ? `<div><button class="btn small" data-a="leave-decide" data-id="${l.id}" data-st="approved">Approve</button> <button class="btn danger small" data-a="leave-decide" data-id="${l.id}" data-st="rejected">Reject</button></div>` : ""}</div></div>`),
+    ...pendCorr.map((c) => `<div class="card"><div class="row"><div><b>${esc(c.staff?.full_name || "")}</b> <span class="pill warn">Missed tap</span><div class="muted">${niceDay(c.day)} · ${c.in_time ? "In " + hhmm(c.in_time) : ""}${c.in_time && c.out_time ? " · " : ""}${c.out_time ? "Out " + hhmm(c.out_time) : ""}</div><div class="muted">${esc(c.reason)}</div></div>
+      ${canFix ? `<div><button class="btn small" data-a="corr-decide" data-id="${c.id}" data-st="approved">Approve</button> <button class="btn danger small" data-a="corr-decide" data-id="${c.id}" data-st="rejected">Reject</button></div>` : ""}</div></div>`),
+  ];
   let i = 0;
   const mine = isOwner() ? [
     tileHTML("team", "staff", "Team today", "Who is in", 0, i++),
@@ -304,6 +312,7 @@ async function viewHome(v) {
   if (canView() && (isOwner() || me.can_download)) office.push(tileHTML("report", "report", "Reports", "Excel files", 0, i++));
   if (isAdmin()) office.push(tileHTML("rules", "shield", "Rules", "Trial or strict", 0, i++), tileHTML("office", "office", "Office", "Location", 0, i++), tileHTML("hours", "hours", "Hours", "And holidays", 0, i++));
   v.innerHTML = `${isOwner() ? `<section class="hero">${heroHead()}</section>` : checkinCardHTML(myDevices || [], myRows || [], faces.data || [])}
+  ${waiting.length ? `<div class="sect">Waiting for you (${waiting.length})</div>${waiting.join("")}` : ""}
   <div class="sect">Me</div><div class="tiles">${mine.join("")}</div>
   ${office.length ? `<div class="sect">Office</div><div class="tiles">${office.join("")}</div>` : ""}`;
 }
@@ -906,7 +915,7 @@ document.addEventListener("click", async (e) => {
       renderTab();
     }
     else if (a === "reg-face") {
-      const { registerFace } = await import("./face.js?v=202612090959");
+      const { registerFace } = await import("./face.js?v=202612091001");
       const { list } = await registerFace(el.dataset.name);
       const del = await sb.from("face_templates").delete().eq("staff_id", el.dataset.id);
       if (del.error) throw del.error;
@@ -915,7 +924,7 @@ document.addEventListener("click", async (e) => {
       toast("Face registered");
       renderTab();
     } else if (a === "self-face") {
-      const { registerFace } = await import("./face.js?v=202612090959");
+      const { registerFace } = await import("./face.js?v=202612091001");
       const { list, photo } = await registerFace("");
       const ins = await sb.from("face_templates").insert(list.map((d, i) => ({ staff_id: me.id, descriptor: d, approved: false, photo: i === 0 ? photo : null })));
       if (ins.error) throw ins.error;
