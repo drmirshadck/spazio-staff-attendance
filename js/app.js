@@ -165,7 +165,7 @@ async function doPunch(btn) {
     let face = null;
     if (settings?.face_required) {
       if (msg) msg.textContent = "Opening the camera…";
-      const { liveFace } = await import("./face.js?v=202612091032");
+      const { liveFace } = await import("./face.js?v=202612091034");
       face = await liveFace();
     }
     const field = document.getElementById("fieldMode")?.checked;
@@ -492,11 +492,16 @@ async function viewNotices(v) {
   ${isAdmin() ? `<div class="card"><h3>New notice for everyone</h3>
     <label>Title</label><input id="ntTitle" type="text" maxlength="100">
     <label>Message (optional)</label><textarea id="ntBody" rows="3" maxlength="600"></textarea>
+    <label>Attach a photo or PDF (optional)</label><input id="ntFile" type="file" accept="image/*,application/pdf">
     <label class="chk"><input type="checkbox" id="ntPush" checked> <span>Also send to their phones</span></label>
     <button class="btn full" data-a="post-notice">Post notice</button></div>` : ""}
   ${items.length ? `<div class="sect">Birthdays and anniversaries</div><div class="card">${items.map((i) => `<div class="log"><span>${i.kind === "birthday" ? "🎂" : "⭐"} ${i.text}</span></div>`).join("")}</div>` : ""}
   <div class="sect">Notices</div>
-  ${(nt.data || []).length ? nt.data.map((n) => `<div class="card"><div class="row"><b>${esc(n.title)}</b>${isAdmin() ? `<button class="btn danger small" data-a="del-notice" data-id="${n.id}">Delete</button>` : ""}</div>${n.body ? `<p class="muted" style="margin:6px 0 0;white-space:pre-wrap">${esc(n.body)}</p>` : ""}<div class="muted" style="margin-top:6px">${niceWhen(n.created_at)}</div></div>`).join("") : `<div class="card"><p class="muted" style="margin:0">No notices yet.</p></div>`}`;
+  ${(nt.data || []).length ? nt.data.map((n) => `<div class="card"><div class="row"><b>${esc(n.title)}</b>${isAdmin() ? `<button class="btn danger small" data-a="del-notice" data-id="${n.id}" data-path="${esc(n.attachment_path || "")}">Delete</button>` : ""}</div>${n.body ? `<p class="muted" style="margin:6px 0 0;white-space:pre-wrap">${esc(n.body)}</p>` : ""}${n.attachment_path ? (/\.pdf$/i.test(n.attachment_path) ? `<button class="btn small" style="margin-top:10px" data-a="open-notice-file" data-path="${esc(n.attachment_path)}">📄 ${esc(n.attachment_name || "Open the PDF")}</button>` : `<img class="nfile" data-nfile="${esc(n.attachment_path)}" alt="${esc(n.attachment_name || "Photo")}">`) : ""}<div class="muted" style="margin-top:6px">${niceWhen(n.created_at)}</div></div>`).join("") : `<div class="card"><p class="muted" style="margin:0">No notices yet.</p></div>`}`;
+  v.querySelectorAll("img[data-nfile]").forEach(async (img) => {
+    const { data } = await sb.storage.from("notices").createSignedUrl(img.dataset.nfile, 3600);
+    if (data?.signedUrl) { img.src = data.signedUrl; img.addEventListener("click", () => window.open(data.signedUrl, "_blank")); }
+  });
 }
 
 // ---------- LEAVE PAGE ----------
@@ -935,7 +940,7 @@ document.addEventListener("click", async (e) => {
       renderTab();
     }
     else if (a === "reg-face") {
-      const { registerFace } = await import("./face.js?v=202612091032");
+      const { registerFace } = await import("./face.js?v=202612091034");
       const { list } = await registerFace(el.dataset.name);
       const del = await sb.from("face_templates").delete().eq("staff_id", el.dataset.id);
       if (del.error) throw del.error;
@@ -944,7 +949,7 @@ document.addEventListener("click", async (e) => {
       toast("Face registered");
       renderTab();
     } else if (a === "self-face") {
-      const { registerFace } = await import("./face.js?v=202612091032");
+      const { registerFace } = await import("./face.js?v=202612091034");
       const { list, photo } = await registerFace("");
       const ins = await sb.from("face_templates").insert(list.map((d, i) => ({ staff_id: me.id, descriptor: d, approved: false, photo: i === 0 ? photo : null })));
       if (ins.error) throw ins.error;
@@ -1031,6 +1036,10 @@ document.addEventListener("click", async (e) => {
         toast(el.dataset.st === "approved" ? "Fixed. The times are added." : "Rejected");
         renderTab();
       } finally { el.disabled = false; }
+    } else if (a === "open-notice-file") {
+      const { data, error } = await sb.storage.from("notices").createSignedUrl(el.dataset.path, 300);
+      if (error) throw error;
+      window.open(data.signedUrl, "_blank");
     } else if (a === "open-doc") {
       const { data, error } = await sb.storage.from("documents").createSignedUrl(el.dataset.path, 300);
       if (error) throw error;
@@ -1043,8 +1052,18 @@ document.addEventListener("click", async (e) => {
       if (!title) return toast("Write a title", true);
       el.disabled = true;
       try {
-        const { data, error } = await sb.from("notices").insert({ title, body: body || null, created_by: me.id }).select().single();
-        if (error) throw error;
+        const f = document.getElementById("ntFile").files[0];
+        let att = {};
+        if (f) {
+          if (f.size > 8 * 1024 * 1024) throw new Error("The file is too big (limit 8 MB)");
+          if (!/^image\//.test(f.type) && f.type !== "application/pdf") throw new Error("Attach a photo or a PDF");
+          const path = `${Date.now()}-${f.name.replace(/[^A-Za-z0-9._-]/g, "_")}`;
+          const up = await sb.storage.from("notices").upload(path, f, { contentType: f.type });
+          if (up.error) throw up.error;
+          att = { attachment_path: path, attachment_name: f.name.slice(0, 80) };
+        }
+        const { data, error } = await sb.from("notices").insert({ title, body: body || null, created_by: me.id, ...att }).select().single();
+        if (error) { if (att.attachment_path) await sb.storage.from("notices").remove([att.attachment_path]); throw error; }
         let msg = "Notice posted";
         if (document.getElementById("ntPush").checked) {
           const r = await callFn("notify", { action: "notice", id: data.id }).catch(() => null);
@@ -1057,6 +1076,7 @@ document.addEventListener("click", async (e) => {
       if (!confirm("Delete this notice?")) return;
       const { error } = await sb.from("notices").delete().eq("id", el.dataset.id);
       if (error) throw error;
+      if (el.dataset.path) await sb.storage.from("notices").remove([el.dataset.path]);
       renderTab();
     } else if (a === "save-profile") {
       const patch = { position: document.getElementById("pfPos").value.trim() || null, birthday: document.getElementById("pfBirth").value || null, joined_on: document.getElementById("pfJoin").value || null };
