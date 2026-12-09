@@ -12,6 +12,7 @@ let tab = "home";
 let openStaffId = null;
 let map = null;
 let meMonth = null;
+let openPayId = null;
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const isOwner = () => me?.role === "owner";
@@ -164,7 +165,7 @@ async function doPunch(btn) {
     let face = null;
     if (settings?.face_required) {
       if (msg) msg.textContent = "Opening the camera…";
-      const { liveFace } = await import("./face.js?v=202612091001");
+      const { liveFace } = await import("./face.js?v=202612091032");
       face = await liveFace();
     }
     const field = document.getElementById("fieldMode")?.checked;
@@ -229,7 +230,7 @@ function renderLogin(message = "") {
 
 const PAGES = {
   team: "Team today", month: "My month", leave: "Leave", corr: "Missed a tap", notices: "Notices", docs: "My documents", profile: "My profile",
-  review: "Review", staff: "Staff", report: "Reports", rules: "Check-in rules", office: "Office location", hours: "Hours and holidays",
+  review: "Review", staff: "Staff", report: "Reports", salary: "Salary", rules: "Check-in rules", office: "Office location", hours: "Hours and holidays",
 };
 function renderShell() {
   app.innerHTML = `<div id="hdr"></div><main id="view"></main>`;
@@ -237,7 +238,7 @@ function renderShell() {
 }
 function headerHTML() {
   if (tab === "home") return `<header class="top"><div class="hb"><img class="hmark" src="assets/logo-mark-white.png" alt="Spazio"><span class="hstaff">STAFF</span></div><div class="hr">${installBtn()}<button data-a="signout">Sign out</button></div></header>`;
-  return `<header class="top sub"><button class="backbtn" data-go="${tab === "staff" && openStaffId ? "staff" : "home"}">‹ ${tab === "staff" && openStaffId ? "Staff" : "Home"}</button><span class="ptitle">${esc(PAGES[tab] || "")}</span><span class="pgap"></span></header>`;
+  return `<header class="top sub"><button class="backbtn" data-go="${(tab === "staff" && openStaffId) || (tab === "salary" && openPayId) ? tab : "home"}">‹ ${(tab === "staff" && openStaffId) || (tab === "salary" && openPayId) ? PAGES[tab] : "Home"}</button><span class="ptitle">${esc(PAGES[tab] || "")}</span><span class="pgap"></span></header>`;
 }
 
 async function renderTab() {
@@ -247,7 +248,7 @@ async function renderTab() {
   v.innerHTML = `<p class="muted">Loading…</p>`;
   try {
     const f = { home: viewHome, team: viewTeam, month: viewMonth, leave: viewLeave, corr: viewCorr, notices: viewNotices, docs: viewDocs, profile: viewProfile,
-      review: viewReview, staff: viewStaff, report: viewReport, rules: viewRules, office: viewOffice, hours: viewHours }[tab] || viewHome;
+      review: viewReview, staff: viewStaff, report: viewReport, salary: viewSalary, rules: viewRules, office: viewOffice, hours: viewHours }[tab] || viewHome;
     await f(v);
   } catch (e) { v.innerHTML = `<div class="card err">${esc(e.message)}</div>`; }
 }
@@ -265,7 +266,7 @@ function scheduleFor(person, scheds, dow) {
 
 // ---------- HOME (check in + tiles) ----------
 function tileHTML(go, icon, title, sub, badge, i) {
-  return `<button class="tile" data-go="${go}" style="--i:${i}"><span class="face"><span class="ico">${ICON[icon]}</span><b>${title}</b><span class="sub">${sub}</span>${badge ? `<i class="badge">${badge}</i>` : ""}<span class="shine"></span></span></button>`;
+  return `<button class="tile" data-go="${go}" style="--i:${i}"><span class="face"><span class="ico"><em>${icon}</em></span><b>${title}</b><span class="sub">${sub}</span>${badge ? `<i class="badge">${badge}</i>` : ""}<span class="shine"></span></span></button>`;
 }
 async function viewHome(v) {
   const d = todayStr();
@@ -294,23 +295,23 @@ async function viewHome(v) {
   ];
   let i = 0;
   const mine = isOwner() ? [
-    tileHTML("team", "staff", "Team today", "Who is in", 0, i++),
-    tileHTML("notices", "bell", "Notices", "Post and read", nt, i++),
-    tileHTML("profile", "me", "My profile", "Phone alerts", 0, i++),
+    tileHTML("team", "👥", "Team today", "Who is in", 0, i++),
+    tileHTML("notices", "🔔", "Notices", "Post and read", nt, i++),
+    tileHTML("profile", "🙂", "My profile", "Phone alerts", 0, i++),
   ] : [
-    tileHTML("team", "staff", canView() ? "Team today" : "My day", canView() ? "Who is in" : "Check-ins", 0, i++),
-    tileHTML("month", "cal", "My month", "Days and hours", 0, i++),
-    tileHTML("leave", "sun", "Leave", "Ask for leave", 0, i++),
-    tileHTML("corr", "fix", "Missed a tap", "Fix a time", 0, i++),
-    tileHTML("notices", "bell", "Notices", "From the office", nt, i++),
-    tileHTML("docs", "doc", "Documents", "Your files", 0, i++),
-    tileHTML("profile", "me", "My profile", "Phone alerts", 0, i++),
+    tileHTML("team", "👥", canView() ? "Team today" : "My day", canView() ? "Who is in" : "Check-ins", 0, i++),
+    tileHTML("month", "📅", "My month", "Days and hours", 0, i++),
+    tileHTML("leave", "🏖️", "Leave", "Ask for leave", 0, i++),
+    tileHTML("corr", "🛠️", "Missed a tap", "Fix a time", 0, i++),
+    tileHTML("notices", "🔔", "Notices", "From the office", nt, i++),
+    tileHTML("docs", "📄", "Documents", "Your files", 0, i++),
+    tileHTML("profile", "🙂", "My profile", "Phone alerts", 0, i++),
   ];
   const office = [];
-  if (canView()) office.push(tileHTML("review", "review", "Review", "To check", review, i++));
-  if (isAdmin()) office.push(tileHTML("staff", "staff", "Staff", "People and pay", 0, i++));
-  if (canView() && (isOwner() || me.can_download)) office.push(tileHTML("report", "report", "Reports", "Excel files", 0, i++));
-  if (isAdmin()) office.push(tileHTML("rules", "shield", "Rules", "Trial or strict", 0, i++), tileHTML("office", "office", "Office", "Location", 0, i++), tileHTML("hours", "hours", "Hours", "And holidays", 0, i++));
+  if (canView()) office.push(tileHTML("review", "🚩", "Review", "To check", review, i++));
+  if (isAdmin()) office.push(tileHTML("staff", "🧑‍💼", "Staff", "People", 0, i++));
+  if (canView() && (isOwner() || me.can_download)) office.push(tileHTML("report", "📊", "Reports", "Excel files", 0, i++));
+  if (isAdmin()) office.push(...(isOwner() ? [tileHTML("salary", "💰", "Salary", "Pay and advances", 0, i++)] : []), tileHTML("rules", "🛡️", "Rules", "Trial or strict", 0, i++), tileHTML("office", "📍", "Office", "Location", 0, i++), tileHTML("hours", "⏰", "Hours", "And holidays", 0, i++));
   v.innerHTML = `${isOwner() ? `<section class="hero">${heroHead()}</section>` : checkinCardHTML(myDevices || [], myRows || [], faces.data || [])}
   ${waiting.length ? `<div class="sect">Waiting for you (${waiting.length})</div>${waiting.join("")}` : ""}
   <div class="sect">Me</div><div class="tiles">${mine.join("")}</div>
@@ -569,15 +570,45 @@ async function viewRules(v) {
   </div>`;
 }
 
+// ---------- SALARY (owner only) ----------
+async function viewSalary(v) {
+  if (!isOwner()) throw new Error("Only the owner can open this.");
+  const now = todayStr().slice(0, 7);
+  if (openPayId) {
+    const [{ data: p }, pay, adv] = await Promise.all([
+      sb.from("staff").select("id, full_name, position").eq("id", openPayId).single(),
+      sb.from("staff_pay").select("*").eq("staff_id", openPayId).maybeSingle(),
+      sb.from("advances").select("*").eq("staff_id", openPayId).order("day", { ascending: false }).limit(12),
+    ]);
+    v.innerHTML = `<div class="card"><h3>${esc(p.full_name)}</h3><div class="muted">${esc(p.position || "")}</div>
+      <label>Monthly salary</label><input id="payAmt" type="number" min="0" step="0.01" value="${pay.data ? Number(pay.data.monthly_salary) : ""}">
+      <button class="btn full" data-a="save-pay" data-id="${p.id}">Save salary</button></div>
+    <div class="sect">Advance salary paid</div>
+    <div class="card"><div class="row" style="gap:8px"><input id="advAmt" type="number" min="0" step="0.01" placeholder="Amount" style="flex:1"><input id="advDay" type="date" value="${todayStr()}" style="flex:1"></div>
+      <input id="advNote" type="text" maxlength="120" placeholder="Note (optional)" style="margin-top:8px">
+      <button class="btn full" data-a="add-advance" data-id="${p.id}">Add advance</button>
+      ${(adv.data || []).map((a) => `<div class="log"><div><b>${Number(a.amount).toLocaleString("en-IN")}</b><div class="muted">${niceDate(a.day)}${a.note ? " · " + esc(a.note) : ""}</div></div><button class="btn danger small" data-a="del-advance" data-id="${a.id}">Delete</button></div>`).join("")}</div>`;
+    return;
+  }
+  const [stf, pay] = await Promise.all([
+    sb.from("staff").select("id, full_name, position").eq("active", true).neq("role", "owner").order("full_name"),
+    sb.from("staff_pay").select("*"),
+  ]);
+  const sal = new Map((pay.data || []).map((x) => [x.staff_id, Number(x.monthly_salary)]));
+  v.innerHTML = `
+  <div class="card"><h3>Salary report</h3><p class="muted" style="margin-top:0">Uses each person's salary, absences, late days and advances paid.</p>
+    <label>Month</label><input type="month" id="slMonth" value="${now}" max="${now}">
+    <button class="btn full" data-a="download-salary">Download salary Excel</button></div>
+  <div class="sect">Salary and advances</div>
+  <div class="card"><div class="list">${(stf.data || []).map((p) => `<div class="item" data-a="open-pay" data-id="${p.id}"><div><b>${esc(p.full_name)}</b><div class="muted">${esc(p.position || "")}</div></div><div>${sal.has(p.id) ? `<span class="pill good">${sal.get(p.id).toLocaleString("en-IN")}</span>` : `<span class="pill warn">Not set</span>`}</div></div>`).join("") || `<p class="muted">No staff yet.</p>`}</div></div>`;
+}
+
 // ---------- REPORT (Excel) ----------
 async function viewReport(v) {
   const now = todayStr().slice(0, 7);
   v.innerHTML = `<div class="card"><h3>Attendance</h3><label>Month</label><input type="month" id="rpMonth" value="${now}" max="${now}">
     <button class="btn full" data-a="download-report">Download Excel</button>
-    <p class="muted">One sheet with a summary for each person, and one with every day.</p></div>
-  ${isOwner() ? `<div class="card"><h3>Salary report</h3><p class="muted" style="margin-top:0">Only you can see this. It uses the salary you set for each person, absences, late days and advances paid.</p>
-    <label>Month</label><input type="month" id="slMonth" value="${now}" max="${now}">
-    <button class="btn full" data-a="download-salary">Download salary Excel</button></div>` : ""}`;
+    <p class="muted">One sheet with a summary for each person, and one with every day.</p></div>`;
 }
 function loadXlsx() {
   if (window.XLSX) return Promise.resolve();
@@ -795,12 +826,10 @@ async function viewStaff(v) {
 }
 
 async function viewPerson(v, id) {
-  const [{ data: p }, scheds, { data: devs }, faceRes, payRes, advRes, docRes] = await Promise.all([
+  const [{ data: p }, scheds, { data: devs }, faceRes, docRes] = await Promise.all([
     sb.from("staff").select("*").eq("id", id).single(), loadSchedules(),
     sb.from("devices").select("*").eq("staff_id", id).order("created_at"),
     sb.from("face_templates").select("id, approved").eq("staff_id", id),
-    isOwner() ? sb.from("staff_pay").select("*").eq("staff_id", id).maybeSingle() : Promise.resolve({ data: null }),
-    isOwner() ? sb.from("advances").select("*").eq("staff_id", id).order("day", { ascending: false }).limit(12) : Promise.resolve({ data: [] }),
     sb.from("staff_documents").select("*").eq("staff_id", id).order("created_at", { ascending: false }),
   ]);
   const faces = (faceRes.data || []).filter((f) => f.approved).length;
@@ -821,15 +850,6 @@ async function viewPerson(v, id) {
     <label>Joined on</label><input id="pfJoin" type="date" value="${esc(p.joined_on || "")}">
     ${locked ? "" : `<button class="btn full" data-a="save-profile" data-id="${p.id}">Save profile</button>`}
   </div>
-  ${owner ? `<div class="card"><h3>Pay (only you can see this)</h3>
-    <label>Monthly salary</label><input id="payAmt" type="number" min="0" step="0.01" value="${payRes.data ? Number(payRes.data.monthly_salary) : ""}">
-    <button class="btn full" data-a="save-pay" data-id="${p.id}">Save salary</button>
-    <h3 style="margin-top:16px">Advance salary paid</h3>
-    <div class="row" style="gap:8px"><input id="advAmt" type="number" min="0" step="0.01" placeholder="Amount" style="flex:1"><input id="advDay" type="date" value="${todayStr()}" style="flex:1"></div>
-    <input id="advNote" type="text" maxlength="120" placeholder="Note (optional)" style="margin-top:8px">
-    <button class="btn full" data-a="add-advance" data-id="${p.id}">Add advance</button>
-    ${(advRes.data || []).map((a) => `<div class="log"><div><b>${Number(a.amount).toLocaleString("en-IN")}</b><div class="muted">${niceDate(a.day)}${a.note ? " · " + esc(a.note) : ""}</div></div><button class="btn danger small" data-a="del-advance" data-id="${a.id}">Delete</button></div>`).join("")}
-  </div>` : ""}
   <div class="card"><h3>Documents</h3>
     ${(docRes.data || []).length ? docRes.data.map((d) => `<div class="log"><span>${esc(d.name)}</span><div><button class="btn small" data-a="open-doc" data-path="${esc(d.path)}">Open</button> <button class="btn danger small" data-a="del-doc" data-id="${d.id}" data-path="${esc(d.path)}">Delete</button></div></div>`).join("") : `<p class="muted">No documents yet.</p>`}
     <label>Add a document (photo or PDF)</label><input id="docFile" type="file" accept="image/*,application/pdf">
@@ -892,7 +912,7 @@ async function viewOffice(v) {
 // ---------- clicks ----------
 document.addEventListener("click", async (e) => {
   const goBtn = e.target.closest("[data-go]");
-  if (goBtn) { tab = goBtn.dataset.go; openStaffId = null; window.scrollTo(0, 0); renderTab(); return; }
+  if (goBtn) { tab = goBtn.dataset.go; openStaffId = null; openPayId = null; window.scrollTo(0, 0); renderTab(); return; }
   const el = e.target.closest("[data-a]");
   if (!el) return;
   const a = el.dataset.a;
@@ -915,7 +935,7 @@ document.addEventListener("click", async (e) => {
       renderTab();
     }
     else if (a === "reg-face") {
-      const { registerFace } = await import("./face.js?v=202612091001");
+      const { registerFace } = await import("./face.js?v=202612091032");
       const { list } = await registerFace(el.dataset.name);
       const del = await sb.from("face_templates").delete().eq("staff_id", el.dataset.id);
       if (del.error) throw del.error;
@@ -924,7 +944,7 @@ document.addEventListener("click", async (e) => {
       toast("Face registered");
       renderTab();
     } else if (a === "self-face") {
-      const { registerFace } = await import("./face.js?v=202612091001");
+      const { registerFace } = await import("./face.js?v=202612091032");
       const { list, photo } = await registerFace("");
       const ins = await sb.from("face_templates").insert(list.map((d, i) => ({ staff_id: me.id, descriptor: d, approved: false, photo: i === 0 ? photo : null })));
       if (ins.error) throw ins.error;
@@ -1087,6 +1107,7 @@ document.addEventListener("click", async (e) => {
       try { await downloadReport(document.getElementById("rpMonth").value || todayStr().slice(0, 7)); toast("Report downloaded"); }
       finally { el.disabled = false; }
     }
+    else if (a === "open-pay") { openPayId = el.dataset.id; window.scrollTo(0, 0); renderTab(); }
     else if (a === "open-person") { openStaffId = el.dataset.id; window.scrollTo(0, 0); renderTab(); }
     else if (a === "back-staff") { openStaffId = null; renderTab(); }
     else if (a === "save-default") {
