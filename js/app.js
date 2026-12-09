@@ -156,7 +156,7 @@ async function doPunch(btn) {
     let face = null;
     if (settings?.face_required) {
       if (msg) msg.textContent = "Opening the camera…";
-      const { liveFace } = await import("./face.js");
+      const { liveFace } = await import("./face.js?v=202612090925");
       face = await liveFace();
     }
     const field = document.getElementById("fieldMode")?.checked;
@@ -648,7 +648,7 @@ document.addEventListener("click", async (e) => {
       renderTab();
     }
     else if (a === "reg-face") {
-      const { registerFace } = await import("./face.js");
+      const { registerFace } = await import("./face.js?v=202612090925");
       const { list } = await registerFace(el.dataset.name);
       const del = await sb.from("face_templates").delete().eq("staff_id", el.dataset.id);
       if (del.error) throw del.error;
@@ -657,7 +657,7 @@ document.addEventListener("click", async (e) => {
       toast("Face registered");
       renderTab();
     } else if (a === "self-face") {
-      const { registerFace } = await import("./face.js");
+      const { registerFace } = await import("./face.js?v=202612090925");
       const { list, photo } = await registerFace("");
       const ins = await sb.from("face_templates").insert(list.map((d, i) => ({ staff_id: me.id, descriptor: d, approved: false, photo: i === 0 ? photo : null })));
       if (ins.error) throw ins.error;
