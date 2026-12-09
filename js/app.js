@@ -41,21 +41,30 @@ async function doInstall() {
 
 // Spazio chime
 const soundOn = () => { try { return localStorage.getItem("spazioSound") !== "off"; } catch (_) { return true; } };
-let chimeAudio = null;
-function playChime() {
+// Web Audio is used (not an <audio> player) so the phone lock screen shows no media controls
+let actx = null, chimeBuf = null;
+async function loadChime() {
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return;
+  if (!actx) actx = new AC();
+  if (!chimeBuf) {
+    const r = await fetch("assets/chime.mp3");
+    const ab = await r.arrayBuffer();
+    chimeBuf = await new Promise((ok, no) => actx.decodeAudioData(ab, ok, no));
+  }
+}
+async function playChime() {
   if (!soundOn()) return;
   try {
-    if (!chimeAudio) { chimeAudio = new Audio("assets/chime.mp3"); chimeAudio.preload = "auto"; }
-    chimeAudio.currentTime = 0;
-    chimeAudio.volume = 0.8;
-    chimeAudio.play().catch(() => {});
+    await loadChime();
+    if (!actx || !chimeBuf) return;
+    if (actx.state === "suspended") await actx.resume();
+    const src = actx.createBufferSource(), g = actx.createGain();
+    g.gain.value = 0.8; src.buffer = chimeBuf; src.connect(g); g.connect(actx.destination); src.start(0);
   } catch (_) {}
 }
 // unlock sound on the first touch, so later chimes are allowed
-document.addEventListener("pointerdown", () => {
-  if (chimeAudio) return;
-  try { chimeAudio = new Audio("assets/chime.mp3"); chimeAudio.preload = "auto"; chimeAudio.volume = 0; chimeAudio.play().then(() => { chimeAudio.pause(); chimeAudio.currentTime = 0; chimeAudio.volume = 0.8; }).catch(() => {}); } catch (_) {}
-}, { once: true });
+document.addEventListener("pointerdown", () => { loadChime().then(() => actx && actx.resume()).catch(() => {}); }, { once: true });
 if ("serviceWorker" in navigator) navigator.serviceWorker.addEventListener("message", (e) => { if (e.data && e.data.chime) playChime(); });
 
 function toast(msg, bad = false) {
@@ -184,7 +193,7 @@ async function doPunch(btn) {
     let face = null;
     if (settings?.face_required) {
       if (msg) msg.textContent = "Opening the camera…";
-      const { liveFace } = await import("./face.js?v=202612092032");
+      const { liveFace } = await import("./face.js?v=202612092033");
       face = await liveFace();
     }
     const field = document.getElementById("fieldMode")?.checked;
@@ -963,7 +972,7 @@ document.addEventListener("click", async (e) => {
       renderTab();
     }
     else if (a === "reg-face") {
-      const { registerFace } = await import("./face.js?v=202612092032");
+      const { registerFace } = await import("./face.js?v=202612092033");
       const { list } = await registerFace(el.dataset.name);
       const del = await sb.from("face_templates").delete().eq("staff_id", el.dataset.id);
       if (del.error) throw del.error;
@@ -972,7 +981,7 @@ document.addEventListener("click", async (e) => {
       toast("Face registered");
       renderTab();
     } else if (a === "self-face") {
-      const { registerFace } = await import("./face.js?v=202612092032");
+      const { registerFace } = await import("./face.js?v=202612092033");
       const { list, photo } = await registerFace("");
       const ins = await sb.from("face_templates").insert(list.map((d, i) => ({ staff_id: me.id, descriptor: d, approved: false, photo: i === 0 ? photo : null })));
       if (ins.error) throw ins.error;
