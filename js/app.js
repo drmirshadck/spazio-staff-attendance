@@ -69,22 +69,40 @@ function getPosition() {
       { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
   });
 }
+const ICON = {
+  today: '<svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M8 3v4M16 3v4M3.5 10h17M9 15l2 2 4-4"/></svg>',
+  staff: '<svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5M16 4.8a3.3 3.3 0 0 1 0 6.4M18 14.8c2 .6 3.2 2.3 3.5 5.2"/></svg>',
+  hours: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg>',
+  office: '<svg viewBox="0 0 24 24"><path d="M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.5C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>',
+  touch: '<svg viewBox="0 0 24 24"><path d="M12 11v3a8 8 0 0 1-1.5 4.7M8.5 13.5c0 2.6-.6 4.6-1.8 6.3M15.5 12v1.5c0 2.3-.4 4.2-1.2 5.8M5 9.5a7 7 0 0 1 13.4-2.7M5.2 14c.2-1.2.3-2 .3-3M18.8 11.2c.2 1.4.2 2.7 0 4"/><path d="M12 8a3.5 3.5 0 0 0-3.5 3.5"/></svg>',
+};
+function greeting() {
+  const h = Number(new Intl.DateTimeFormat("en-GB", { hour: "2-digit", hour12: false, timeZone: settings?.timezone || "Asia/Kolkata" }).format(new Date()));
+  return h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
+}
+function heroHead() {
+  const nice = new Intl.DateTimeFormat("en-IN", { weekday: "long", day: "numeric", month: "long", timeZone: settings?.timezone || "Asia/Kolkata" }).format(new Date());
+  return `<div class="hello"><span>${greeting()}</span><h1>${esc((me.full_name || "").split(" ")[0])}</h1><p>${nice}</p></div>`;
+}
 function checkinCardHTML(devices, mine) {
+  const head = `<section class="hero">${heroHead()}`;
   if (!devices.length) {
-    return `<div class="card"><h3>Link your phone</h3>
-      <p class="muted">Link this phone once. After the office approves it, you can check in and out with your phone's fingerprint or Face ID. Use your own phone, and only your own fingerprint or face should be saved on it.</p>
-      <button class="btn full" data-a="link-phone">Link this phone</button></div>`;
+    return `${head}<div class="card" style="margin-top:24px;text-align:left"><h3>Link your phone</h3>
+      <p class="muted">Do this once. After the office approves your phone, you check in and out with your fingerprint or Face ID. Use your own phone only.</p>
+      <button class="btn full" data-a="link-phone">Link this phone</button></div></section>`;
   }
   if (!devices.some((d) => d.approved)) {
-    return `<div class="card"><h3>Waiting for approval</h3><p class="muted">Your phone is linked. The office needs to approve it before you can check in.</p></div>`;
+    return `${head}<div class="card" style="margin-top:24px;text-align:left"><h3>Waiting for approval</h3><p class="muted">Your phone is linked. The office needs to approve it before you can check in.</p></div></section>`;
   }
   const last = mine[mine.length - 1];
   const next = last && last.kind === "in" ? "out" : "in";
-  return `<div class="card"><h3>${next === "in" ? "Start your day" : "End your day"}</h3>
-    <label class="chk"><input type="checkbox" id="fieldMode"> I am on a field visit</label>
-    <div id="fieldNote" style="display:none"><input type="text" id="fieldText" placeholder="Where are you going?" maxlength="300"></div>
-    <button class="btn gold full" data-a="punch" data-kind="${next}">${next === "in" ? "Check in" : "Check out"}</button>
-    <p class="muted" id="punchMsg">You will be asked for your fingerprint or Face ID.</p></div>`;
+  const status = last ? `${last.kind === "in" ? "Checked in" : "Checked out"} at ${fmtTime(last.at)}` : "You have not checked in yet today.";
+  return `${head}<div class="punch">
+    <button class="bigbtn ${next}" data-a="punch" data-kind="${next}">${ICON.touch}<b>${next === "in" ? "Check in" : "Check out"}</b></button>
+    <p class="note" id="punchMsg">${status}</p>
+    <div class="field"><label class="chk"><input type="checkbox" id="fieldMode"> I am on a field visit</label>
+    <div id="fieldNote" style="display:none"><input type="text" id="fieldText" placeholder="Where are you going?" maxlength="300"></div></div>
+  </div></section>`;
 }
 async function doLinkPhone(btn) {
   btn.disabled = true;
@@ -117,7 +135,7 @@ async function doPunch(btn) {
     renderTab();
   } catch (e) {
     toast(e.name === "NotAllowedError" ? "Cancelled. Please try again." : e.message, true);
-    if (msg) msg.textContent = "You will be asked for your fingerprint or Face ID.";
+    if (msg) msg.textContent = "Please try again.";
   } finally { btn.disabled = false; }
 }
 
@@ -165,9 +183,9 @@ function renderShell() {
   const tabs = [["today", "Today"]];
   if (isAdmin()) tabs.push(["staff", "Staff"], ["hours", "Hours"], ["office", "Office"]);
   app.innerHTML = `
-  <header class="top"><div class="hb"><img class="hmark" src="assets/logo-mark-white.png" alt="Spazio"><div><span class="hstaff">STAFF</span><small>${esc(me.full_name)} · ${esc(me.role)}</small></div></div><button data-a="signout">Sign out</button></header>
+  <header class="top"><div class="hb"><img class="hmark" src="assets/logo-mark-white.png" alt="Spazio"><span class="hstaff">STAFF</span></div><button data-a="signout">Sign out</button></header>
   <main id="view"></main>
-  <nav class="tabs">${tabs.map(([k, l]) => `<button data-tab="${k}" class="${tab === k ? "on" : ""}">${l}</button>`).join("")}</nav>`;
+  <nav class="tabs">${tabs.map(([k, l]) => `<button data-tab="${k}" class="${tab === k ? "on" : ""}">${ICON[k]}<span>${l}</span></button>`).join("")}</nav>`;
   renderTab();
 }
 
@@ -198,7 +216,6 @@ function scheduleFor(person, scheds, dow) {
 // ---------- TODAY ----------
 async function viewToday(v) {
   const d = todayStr();
-  const nice = new Intl.DateTimeFormat("en-IN", { weekday: "long", day: "numeric", month: "long", timeZone: settings.timezone }).format(new Date());
   const from = dayStart(d).toISOString();
   const to = new Date(dayStart(d).getTime() + 86400000).toISOString();
 
@@ -206,15 +223,13 @@ async function viewToday(v) {
     sb.from("devices").select("*").eq("staff_id", me.id),
     sb.from("attendance").select("*").eq("staff_id", me.id).gte("at", from).lt("at", to).order("at"),
   ]);
-  const cardHTML = `<div class="card"><h3 style="margin:0">${nice}</h3></div>` + checkinCardHTML(myDevices || [], myRows || []);
+  const hero = checkinCardHTML(myDevices || [], myRows || []);
 
   if (!canView()) {
-    const rows = myRows;
-    v.innerHTML = `
-    ${cardHTML}
-    <div class="card"><h3>My attendance today</h3>
-      ${(rows || []).length ? `<table>${rows.map((r) => `<tr><td>${r.kind === "in" ? "Checked in" : "Checked out"}</td><td>${fmtTime(r.at)}</td></tr>`).join("")}</table>` : `<p class="muted">Nothing recorded yet.</p>`}
-    </div>`;
+    const rows = myRows || [];
+    v.innerHTML = `${hero}
+    <div class="sect">My day</div>
+    <div class="card">${rows.length ? rows.map((r) => `<div class="log"><span>${r.kind === "in" ? "Checked in" : "Checked out"}</span><b>${fmtTime(r.at)}</b></div>`).join("") : `<p class="muted" style="margin:0">Nothing recorded yet.</p>`}</div>`;
     return;
   }
 
@@ -234,7 +249,7 @@ async function viewToday(v) {
     const first = mine.find((r) => r.kind === "in");
     const last = [...mine].reverse().find((r) => r.kind === "out");
     const sc = scheduleFor(p, scheds, dow);
-    let pill = `<span class="pill">—</span>`;
+    let pill = `<span class="pill">Not yet</span>`;
     if (hol.data) pill = `<span class="pill">Holiday</span>`;
     else if (sc?.is_off) pill = `<span class="pill">Day off</span>`;
     else if (first) {
@@ -244,17 +259,19 @@ async function viewToday(v) {
       pill = late ? `<span class="pill warn">Late</span>` : `<span class="pill good">On time</span>`;
       if (mine.some((r) => r.status === "flagged")) pill += ` <span class="pill bad">Check</span>`;
     } else if (sc?.start_time && nowMin > toMin(sc.start_time) + (sc.late_after_min || 0)) pill = `<span class="pill bad">Not in</span>`;
-    else pill = `<span class="pill">Not yet</span>`;
-    return `<tr><td>${esc(p.full_name)}</td><td>${first ? fmtTime(first.at) : "—"}</td><td>${last ? fmtTime(last.at) : "—"}</td><td>${pill}</td></tr>`;
+    const initials = (p.full_name || "?").split(" ").map((w) => w[0]).slice(0, 2).join("").toUpperCase();
+    const times = first ? `In ${fmtTime(first.at)}${last ? ` · Out ${fmtTime(last.at)}` : ""}` : "No check-in yet";
+    return `<div class="person"><div class="avatar">${esc(initials)}</div><div class="who"><b>${esc(p.full_name)}</b><span>${times}</span></div><div>${pill}</div></div>`;
   });
 
-  v.innerHTML = `
-  ${checkinCardHTML(myDevices || [], myRows || [])}
-  <div class="card"><div class="row"><div><h3 style="margin:0">${nice}</h3><span class="muted">${esc(settings.company_name)}</span></div>
-    <div><span class="pill good">${inCount} in</span> <span class="pill warn">${lateCount} late</span></div></div></div>
-  <div class="card"><h3>Today</h3>
-    ${people.length ? `<table><tr><th>Name</th><th>In</th><th>Out</th><th></th></tr>${rows.join("")}</table>` : `<p class="muted">No staff added yet. Add them in the Staff tab.</p>`}
-  </div>`;
+  v.innerHTML = `${hero}
+  <div class="stats">
+    <div class="stat g"><b>${inCount}</b><span>In</span></div>
+    <div class="stat w"><b>${lateCount}</b><span>Late</span></div>
+    <div class="stat"><b>${people.length}</b><span>Team</span></div>
+  </div>
+  <div class="sect">Team today</div>
+  ${people.length ? `<div class="people">${rows.join("")}</div>` : `<div class="card"><p class="muted" style="margin:0">No staff added yet. Add them in the Staff tab.</p></div>`}`;
 }
 
 // ---------- hours editor (used for the default and for one person) ----------
