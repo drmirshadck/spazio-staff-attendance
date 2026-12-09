@@ -179,9 +179,11 @@ Deno.serve(async (req) => {
       // face check
       let faceDist: number | null = null;
       if (settings.face_required) {
-        const { data: tpl } = await db.from("face_templates").select("descriptor").eq("staff_id", me.id);
+        const { data: all } = await db.from("face_templates").select("descriptor, approved").eq("staff_id", me.id);
+        const tpl = (all ?? []).filter((t) => t.approved);
         const d = body.face?.descriptor;
-        if (!tpl?.length) blocks.push("Your face is not registered yet. Please ask the office to register it.");
+        if (!all?.length) blocks.push("Your face is not registered yet. Please register it on the Today screen.");
+        else if (!tpl.length) blocks.push("Your face registration is waiting for the office to approve it.");
         else if (!Array.isArray(d) || d.length !== 128 || d.some((x: unknown) => typeof x !== "number")) blocks.push("A face check is needed. Please try again.");
         else {
           faceDist = Math.min(...tpl.map((t) => faceDistance(d, t.descriptor as number[])));

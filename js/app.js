@@ -87,7 +87,7 @@ function heroHead() {
   const nice = new Intl.DateTimeFormat("en-IN", { weekday: "long", day: "numeric", month: "long", timeZone: settings?.timezone || "Asia/Kolkata" }).format(new Date());
   return `<div class="hello"><span>${greeting()}</span><h1>${esc((me.full_name || "").split(" ")[0])}</h1><p>${nice}</p></div>`;
 }
-function checkinCardHTML(devices, mine) {
+function checkinCardHTML(devices, mine, myFaces = []) {
   const head = `<section class="hero">${heroHead()}`;
   if (!devices.length) {
     return `${head}<div class="card" style="margin-top:24px;text-align:left"><h3>Link your phone</h3>
@@ -99,8 +99,15 @@ function checkinCardHTML(devices, mine) {
   }
   const last = mine[mine.length - 1];
   const next = last && last.kind === "in" ? "out" : "in";
+  let faceCard = "";
+  if (settings?.face_required && !myFaces.some((f) => f.approved)) {
+    faceCard = myFaces.length
+      ? `<div class="card" style="margin-top:24px;text-align:left"><h3>Face waiting for approval</h3><p class="muted">The office will check your photo and approve it. You can check in after that.</p></div>`
+      : `<div class="card" style="margin-top:24px;text-align:left"><h3>Register your face</h3><p class="muted">Do this once, on your own. Look straight at the camera. The office will check the photo and approve it.</p><button class="btn full" data-a="self-face">Register my face</button></div>`;
+    if (!settings.trial_mode) return `${head}${faceCard}</section>`;
+  }
   const status = last ? `${last.kind === "in" ? "Checked in" : "Checked out"} at ${fmtTime(last.at)}` : "You have not checked in yet today.";
-  return `${head}<div class="punch">
+  return `${head}${faceCard}<div class="punch">
     <button class="bigbtn ${next}" data-a="punch" data-kind="${next}">${ICON.touch}<b>${next === "in" ? "Check in" : "Check out"}</b></button>
     <p class="note" id="punchMsg">${status}</p>
     <div class="field"><label class="chk"><input type="checkbox" id="fieldMode"> I am on a field visit</label>
@@ -240,7 +247,8 @@ async function viewToday(v) {
     sb.from("attendance").select("*").eq("staff_id", me.id).gte("at", from).lt("at", to).order("at"),
     sb.from("leave_requests").select("*").eq("staff_id", me.id).order("from_day", { ascending: false }).limit(8),
   ]);
-  const hero = checkinCardHTML(myDevices || [], myRows || []);
+  const { data: myFaces } = settings.face_required ? await sb.from("face_templates").select("id, approved").eq("staff_id", me.id) : { data: [] };
+  const hero = checkinCardHTML(myDevices || [], myRows || [], myFaces || []);
 
   if (!canView()) {
     const rows = myRows || [];
@@ -313,17 +321,21 @@ function leaveCardHTML(list) {
 
 // ---------- REVIEW (flags and leave requests) ----------
 async function viewReview(v) {
-  const [fl, lv] = await Promise.all([
+  const [fl, lv, fc] = await Promise.all([
     sb.from("attendance").select("*, staff:staff!attendance_staff_id_fkey(full_name)").eq("status", "flagged").is("review_status", null).order("at", { ascending: false }).limit(100),
     sb.from("leave_requests").select("*, staff:staff!leave_requests_staff_id_fkey(full_name)").eq("status", "pending").order("created_at"),
+    isAdmin() ? sb.from("face_templates").select("staff_id, photo, staff:staff!face_templates_staff_id_fkey(full_name)").eq("approved", false).not("photo", "is", null) : Promise.resolve({ data: [] }),
   ]);
+  const newFaces = fc.data || [];
   if (fl.error) throw fl.error;
   const canEdit = isOwner() || me.can_edit;
   const when = (iso) => new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true, timeZone: settings.timezone }).format(new Date(iso));
   const nice = (d) => new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short" }).format(new Date(`${d}T12:00:00`));
   const flags = fl.data || [], leaves = lv.data || [];
   v.innerHTML = `
-  <div class="hello" style="text-align:center;padding:14px 0 6px"><h1>Review</h1><p>${flags.length} to check · ${leaves.length} leave request${leaves.length === 1 ? "" : "s"}</p></div>
+  <div class="hello" style="text-align:center;padding:14px 0 6px"><h1>Review</h1><p>${flags.length} to check · ${leaves.length} leave request${leaves.length === 1 ? "" : "s"}${newFaces.length ? ` · ${newFaces.length} new face${newFaces.length === 1 ? "" : "s"}` : ""}</p></div>
+  ${newFaces.length ? `<div class="sect">Faces to approve</div>${newFaces.map((f) => `<div class="card"><div class="row"><div style="display:flex;gap:12px;align-items:center"><img class="selfie" src="${esc(f.photo)}" alt="Face"><div><b>${esc(f.staff?.full_name || "")}</b><div class="muted">Is this really them?</div></div></div>
+    <div><button class="btn small" data-a="face-decide" data-id="${f.staff_id}" data-st="approved">Approve</button> <button class="btn danger small" data-a="face-decide" data-id="${f.staff_id}" data-st="rejected">Reject</button></div></div></div>`).join("")}` : ""}
   ${leaves.length ? `<div class="sect">Leave requests</div>${leaves.map((l) => `<div class="card"><div class="row"><div><b>${esc(l.staff?.full_name || "")}</b><div class="muted">${nice(l.from_day)}${l.to_day !== l.from_day ? " – " + nice(l.to_day) : ""}${l.reason ? " · " + esc(l.reason) : ""}</div></div>
     ${isAdmin() ? `<div><button class="btn small" data-a="leave-decide" data-id="${l.id}" data-st="approved">Approve</button> <button class="btn danger small" data-a="leave-decide" data-id="${l.id}" data-st="rejected">Reject</button></div>` : ""}</div></div>`).join("")}` : ""}
   <div class="sect">Check-ins to look at</div>
@@ -523,9 +535,10 @@ async function viewPerson(v, id) {
   const [{ data: p }, scheds, { data: devs }, faceRes] = await Promise.all([
     sb.from("staff").select("*").eq("id", id).single(), loadSchedules(),
     sb.from("devices").select("*").eq("staff_id", id).order("created_at"),
-    sb.from("face_templates").select("id", { count: "exact", head: true }).eq("staff_id", id),
+    sb.from("face_templates").select("id, approved").eq("staff_id", id),
   ]);
-  const faces = faceRes.count || 0;
+  const faces = (faceRes.data || []).filter((f) => f.approved).length;
+  const facesWaiting = (faceRes.data || []).some((f) => !f.approved);
   const owner = isOwner();
   const target = p.role === "owner";
   const locked = target && !owner;
@@ -542,7 +555,7 @@ async function viewPerson(v, id) {
     <p class="muted">Each person can have one phone. Remove it if they change phones, then they link the new one.</p>
   </div>
   <div class="card"><h3>Face</h3>
-    <p class="muted">${faces ? `Registered (${faces} photos).` : "Not registered yet."} Do this at the office, with the person in front of you. The camera takes five clear photos.</p>
+    <p class="muted">${faces ? `Registered (${faces} photos).` : facesWaiting ? "Waiting for your approval in the Review tab." : "Not registered yet."} The person can register it on their own phone, or you can do it at the office, with the person in front of you. The camera takes five clear photos.</p>
     <button class="btn small" data-a="reg-face" data-id="${p.id}" data-name="${esc(p.full_name)}">${faces ? "Register again" : "Register face"}</button>
     ${faces ? `<button class="btn danger small" data-a="del-face" data-id="${p.id}">Remove face</button>` : ""}
   </div>
@@ -614,12 +627,27 @@ document.addEventListener("click", async (e) => {
     }
     else if (a === "reg-face") {
       const { registerFace } = await import("./face.js");
-      const list = await registerFace(el.dataset.name);
+      const { list } = await registerFace(el.dataset.name);
       const del = await sb.from("face_templates").delete().eq("staff_id", el.dataset.id);
       if (del.error) throw del.error;
       const ins = await sb.from("face_templates").insert(list.map((d) => ({ staff_id: el.dataset.id, descriptor: d })));
       if (ins.error) throw ins.error;
       toast("Face registered");
+      renderTab();
+    } else if (a === "self-face") {
+      const { registerFace } = await import("./face.js");
+      const { list, photo } = await registerFace("");
+      const ins = await sb.from("face_templates").insert(list.map((d, i) => ({ staff_id: me.id, descriptor: d, approved: false, photo: i === 0 ? photo : null })));
+      if (ins.error) throw ins.error;
+      toast("Sent to the office for approval");
+      renderTab();
+    } else if (a === "face-decide") {
+      const q = el.dataset.st === "approved"
+        ? sb.from("face_templates").update({ approved: true }).eq("staff_id", el.dataset.id).eq("approved", false)
+        : sb.from("face_templates").delete().eq("staff_id", el.dataset.id).eq("approved", false);
+      const { error } = await q;
+      if (error) throw error;
+      toast(el.dataset.st === "approved" ? "Face approved" : "Face rejected. They can register again.");
       renderTab();
     } else if (a === "del-face") {
       if (!confirm("Remove this person's registered face?")) return;

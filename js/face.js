@@ -80,11 +80,12 @@ function selfieFrom(video) {
 
 // Office: take several clear photos of a person (for the registered face)
 export async function registerFace(name) {
-  const cam = await openCamera(`Register ${name}`);
+  const cam = await openCamera(name ? `Register ${name}` : "Register your face");
   try {
     cam.msg.textContent = "Getting ready…";
     await loadLib();
     const out = [];
+    let photo = null;
     const t0 = Date.now();
     cam.msg.textContent = "Look straight at the camera.";
     while (out.length < 5 && Date.now() - t0 < 30000) {
@@ -92,6 +93,7 @@ export async function registerFace(name) {
       const r = await detect(cam.video);
       if (r && r.detection.score > 0.7 && Math.abs(yaw(r.landmarks) - 0.5) < 0.08) {
         out.push(Array.from(r.descriptor));
+        if (!photo) photo = selfieFrom(cam.video);
         cam.msg.textContent = `Good. ${out.length} of 5`;
         await wait(500);
       } else {
@@ -100,7 +102,7 @@ export async function registerFace(name) {
       }
     }
     if (out.length < 5) throw new Error("Could not get clear photos. Try again with better light.");
-    return out;
+    return { list: out, photo };
   } finally { cam.close(); }
 }
 
