@@ -11,6 +11,7 @@ let settings = null;
 let tab = "today";
 let openStaffId = null;
 let map = null;
+let meMonth = null;
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const isOwner = () => me?.role === "owner";
@@ -97,6 +98,7 @@ const ICON = {
   review: '<svg viewBox="0 0 24 24"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg>',
   report: '<svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6zM14 3v5h5M9 13h6M9 17h6"/></svg>',
   settings: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',
+  me: '<svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.6"/><path d="M4.5 20.5c.8-4 3.8-6 7.5-6s6.7 2 7.5 6"/></svg>',
   touch: '<svg viewBox="0 0 24 24"><path d="M12 11v3a8 8 0 0 1-1.5 4.7M8.5 13.5c0 2.6-.6 4.6-1.8 6.3M15.5 12v1.5c0 2.3-.4 4.2-1.2 5.8M5 9.5a7 7 0 0 1 13.4-2.7M5.2 14c.2-1.2.3-2 .3-3M18.8 11.2c.2 1.4.2 2.7 0 4"/><path d="M12 8a3.5 3.5 0 0 0-3.5 3.5"/></svg>',
 };
 function greeting() {
@@ -156,7 +158,7 @@ async function doPunch(btn) {
     let face = null;
     if (settings?.face_required) {
       if (msg) msg.textContent = "Opening the camera…";
-      const { liveFace } = await import("./face.js?v=202612090925");
+      const { liveFace } = await import("./face.js?v=202612090941");
       face = await liveFace();
     }
     const field = document.getElementById("fieldMode")?.checked;
@@ -220,7 +222,7 @@ function renderLogin(message = "") {
 }
 
 function renderShell() {
-  const tabs = [["today", "Today"]];
+  const tabs = [["today", "Today"], ["me", "Me"]];
   if (canView()) tabs.push(["review", "Review"]);
   if (isAdmin()) tabs.push(["staff", "Staff"]);
   if (canView() && (isOwner() || me.can_download)) tabs.push(["report", "Report"]);
@@ -239,6 +241,7 @@ async function renderTab() {
   v.innerHTML = `<p class="muted">Loading…</p>`;
   try {
     if (tab === "today") await viewToday(v);
+    else if (tab === "me") await viewMe(v);
     else if (tab === "review") await viewReview(v);
     else if (tab === "staff") await viewStaff(v);
     else if (tab === "report") await viewReport(v);
@@ -269,7 +272,7 @@ async function viewToday(v) {
     sb.from("leave_requests").select("*").eq("staff_id", me.id).order("from_day", { ascending: false }).limit(8),
   ]);
   const { data: myFaces } = settings.face_required ? await sb.from("face_templates").select("id, approved").eq("staff_id", me.id) : { data: [] };
-  const hero = checkinCardHTML(myDevices || [], myRows || [], myFaces || []);
+  const hero = checkinCardHTML(myDevices || [], myRows || [], myFaces || []) + (await noticesAndDatesHTML());
 
   if (!canView()) {
     const rows = myRows || [];
@@ -312,7 +315,7 @@ async function viewToday(v) {
     } else if (sc?.start_time && nowMin > toMin(sc.start_time) + (sc.late_after_min || 0)) pill = `<span class="pill bad">Not in</span>`;
     const initials = (p.full_name || "?").split(" ").map((w) => w[0]).slice(0, 2).join("").toUpperCase();
     const times = first ? `In ${fmtTime(first.at)}${last ? ` · Out ${fmtTime(last.at)}` : ""}` : "No check-in yet";
-    return `<div class="person"><div class="avatar">${esc(initials)}</div><div class="who"><b>${esc(p.full_name)}</b><span>${times}</span></div><div>${pill}</div></div>`;
+    return `<div class="person"><div class="avatar">${esc(initials)}</div><div class="who"><b>${esc(p.full_name)}</b><span>${p.position ? esc(p.position) + " · " : ""}${times}</span></div><div>${pill}</div></div>`;
   });
 
   v.innerHTML = `${hero}
@@ -326,6 +329,114 @@ async function viewToday(v) {
   ${leaveCardHTML(myLeaves || [])}`;
 }
 
+
+// ---------- small helpers for the new screens ----------
+const niceDate = (d) => new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", year: "numeric" }).format(new Date(`${d}T12:00:00`));
+const niceDay = (d) => new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short" }).format(new Date(`${d}T12:00:00`));
+const niceWhen = (iso) => new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short" }).format(new Date(iso));
+const hrsText = (mins) => `${Math.floor(mins / 60)}h ${String(Math.round(mins % 60)).padStart(2, "0")}m`;
+function b64ToU8(b64) {
+  const pad = "=".repeat((4 - (b64.length % 4)) % 4);
+  const raw = atob((b64 + pad).replace(/-/g, "+").replace(/_/g, "/"));
+  return Uint8Array.from([...raw].map((c) => c.charCodeAt(0)));
+}
+const pushSupported = () => "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+async function pushOn() {
+  if (!pushSupported() || Notification.permission !== "granted") return false;
+  try { const reg = await navigator.serviceWorker.ready; return !!(await reg.pushManager.getSubscription()); } catch (_) { return false; }
+}
+async function enablePush() {
+  if (!pushSupported()) {
+    const ios = /iPhone|iPad|iPod/.test(navigator.userAgent);
+    throw new Error(ios ? "On an iPhone, first add this app to the Home Screen (Share, then Add to Home Screen), open it from there, and try again." : "This browser cannot show notifications.");
+  }
+  if (!CFG.vapid) throw new Error("Notifications are not set up yet.");
+  const perm = await Notification.requestPermission();
+  if (perm !== "granted") throw new Error("Notifications are blocked. Allow them for this app in your phone settings.");
+  const reg = await navigator.serviceWorker.ready;
+  let sub = await reg.pushManager.getSubscription();
+  if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToU8(CFG.vapid) });
+  const j = sub.toJSON();
+  await sb.from("push_subscriptions").delete().eq("staff_id", me.id).eq("endpoint", j.endpoint);
+  const { error } = await sb.from("push_subscriptions").insert({ staff_id: me.id, endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth });
+  if (error) throw error;
+  await callFn("notify", { action: "test" });
+}
+
+// ---------- ME (my month, missed tap, documents, profile, notifications) ----------
+async function viewMe(v) {
+  if (!meMonth) meMonth = todayStr().slice(0, 7);
+  const nowM = todayStr().slice(0, 7);
+  const [res, corr, docs, on] = await Promise.all([
+    computeMonth(meMonth, [me]),
+    sb.from("corrections").select("*").eq("staff_id", me.id).order("created_at", { ascending: false }).limit(8),
+    sb.from("staff_documents").select("*").eq("staff_id", me.id).order("created_at", { ascending: false }),
+    pushOn(),
+  ]);
+  const { sum, days } = res[0];
+  const st = (x) => (x.startsWith("Late") ? "warn" : x === "Absent" ? "bad" : x === "Leave" ? "" : x.startsWith("Holiday") || x.includes("off") ? "" : "good");
+  const pill = (x) => `<span class="pill ${x === "approved" ? "good" : x === "rejected" ? "bad" : "warn"}">${x === "pending" ? "Waiting" : x[0].toUpperCase() + x.slice(1)}</span>`;
+  const shown = days.filter((d) => d.interesting || d.status.startsWith("Holiday")).reverse();
+  v.innerHTML = `
+  <div class="hello" style="text-align:center;padding:14px 0 6px"><h1>${esc(me.full_name)}</h1>
+    <p>${esc(me.position || (isOwner() ? "Owner" : "Staff"))}${me.joined_on ? " · Joined " + niceDate(me.joined_on) : ""}${me.birthday ? " · Birthday " + niceDay(me.birthday) : ""}</p></div>
+  <div class="card"><label>Month</label><input type="month" id="meMonth" value="${meMonth}" max="${nowM}">
+    <div class="stats" style="margin-top:12px">
+      <div class="stat g"><b>${sum.present}</b><span>Present</span></div>
+      <div class="stat w"><b>${sum.late}</b><span>Late</span></div>
+      <div class="stat"><b>${sum.absent}</b><span>Absent</span></div>
+    </div>
+    <div class="log"><span>Leave days</span><b>${sum.leave}</b></div>
+    <div class="log"><span>Working days in the month</span><b>${sum.workTotal}${sum.upcoming ? ` · ${sum.upcoming} still to come` : ""}</b></div>
+    <div class="log"><span>Hours worked</span><b>${hrsText(sum.mins)}</b></div>
+    <div class="log"><span>Extra hours (overtime)</span><b>${hrsText(sum.overtime)}</b></div>
+  </div>
+  <div class="sect">My days</div>
+  <div class="card">${shown.length ? shown.map((d) => `<div class="log"><div><b>${niceDay(d.dt)}</b><div class="muted">${d.fin ? "In " + fmtTime(d.fin.at) : ""}${d.fout ? " · Out " + fmtTime(d.fout.at) : ""}</div></div><span class="pill ${st(d.status)}">${esc(d.status)}</span></div>`).join("") : `<p class="muted" style="margin:0">Nothing recorded this month.</p>`}</div>
+  <div class="sect">Missed a tap?</div>
+  <div class="card">
+    <p class="muted" style="margin-top:0">Forgot to check in or out? Tell the office the time. They will check and fix it.</p>
+    <label>Day</label><input type="date" id="cDay" max="${todayStr()}">
+    <label>Check-in time (leave empty if not missed)</label><input type="time" id="cIn">
+    <label>Check-out time (leave empty if not missed)</label><input type="time" id="cOut">
+    <label>What happened?</label><input type="text" id="cWhy" maxlength="200">
+    <button class="btn full" data-a="send-corr">Send to the office</button>
+    ${(corr.data || []).length ? `<div style="margin-top:10px">${corr.data.map((c) => `<div class="log"><div><b>${niceDay(c.day)}</b><div class="muted">${c.in_time ? "In " + hhmm(c.in_time) : ""}${c.in_time && c.out_time ? " · " : ""}${c.out_time ? "Out " + hhmm(c.out_time) : ""}</div></div><div>${pill(c.status)}${c.status === "pending" ? ` <button class="btn danger small" data-a="del-corr" data-id="${c.id}">Cancel</button>` : ""}</div></div>`).join("")}</div>` : ""}
+  </div>
+  <div class="sect">My documents</div>
+  <div class="card">${(docs.data || []).length ? docs.data.map((d) => `<div class="log"><span>${esc(d.name)}</span><button class="btn small" data-a="open-doc" data-path="${esc(d.path)}">Open</button></div>`).join("") : `<p class="muted" style="margin:0">Nothing here yet. The office can add your documents.</p>`}</div>
+  <div class="sect">Notifications</div>
+  <div class="card"><p class="muted" style="margin-top:0">${on ? "Notifications are on for this phone." : "Get a reminder if you forget to check in or out, and see notices from the office."}</p>
+    <button class="btn full" data-a="enable-push">${on ? "Send me a test" : "Turn on notifications"}</button></div>`;
+}
+
+async function noticesAndDatesHTML() {
+  const [nt, td] = await Promise.all([
+    sb.from("notices").select("*").order("created_at", { ascending: false }).limit(3),
+    sb.rpc("team_dates"),
+  ]);
+  const today = todayStr(), y = Number(today.slice(0, 4));
+  const base = new Date(`${today}T12:00:00Z`).getTime();
+  const items = [];
+  for (const p of td.data || []) {
+    for (const [kind, d] of [["birthday", p.birthday], ["anniversary", p.joined_on]]) {
+      if (!d) continue;
+      const md = String(d).slice(5);
+      let next = new Date(`${y}-${md}T12:00:00Z`).getTime();
+      if (next < base) next = new Date(`${y + 1}-${md}T12:00:00Z`).getTime();
+      const left = Math.round((next - base) / 86400000);
+      if (left > 7) continue;
+      const years = new Date(next).getUTCFullYear() - Number(String(d).slice(0, 4));
+      if (kind === "anniversary" && years < 1) continue;
+      const first = (p.full_name || "").split(" ")[0];
+      const text = kind === "birthday" ? `${esc(first)}'s birthday` : `${esc(p.full_name)} completes ${years} year${years === 1 ? "" : "s"}`;
+      items.push({ left, text: `${left === 0 ? "Today" : left === 1 ? "Tomorrow" : niceDay(new Date(next).toISOString().slice(0, 10))}: ${text}`, kind });
+    }
+  }
+  items.sort((a, b) => a.left - b.left);
+  return `${(nt.data || []).length ? `<div class="sect">Notices</div>${nt.data.map((n) => `<div class="card"><b>${esc(n.title)}</b>${n.body ? `<p class="muted" style="margin:6px 0 0;white-space:pre-wrap">${esc(n.body)}</p>` : ""}<div class="muted" style="margin-top:6px">${niceWhen(n.created_at)}</div></div>`).join("")}` : ""}
+  ${items.length ? `<div class="sect">Coming up</div><div class="card">${items.map((i) => `<div class="log"><span>${i.kind === "birthday" ? "🎂" : "⭐"} ${i.text}</span></div>`).join("")}</div>` : ""}`;
+}
 
 // ---------- LEAVE ----------
 function leaveCardHTML(list) {
@@ -342,11 +453,13 @@ function leaveCardHTML(list) {
 
 // ---------- REVIEW (flags and leave requests) ----------
 async function viewReview(v) {
-  const [fl, lv, fc] = await Promise.all([
+  const [fl, lv, fc, cr] = await Promise.all([
     sb.from("attendance").select("*, staff:staff!attendance_staff_id_fkey(full_name)").eq("status", "flagged").is("review_status", null).order("at", { ascending: false }).limit(100),
     sb.from("leave_requests").select("*, staff:staff!leave_requests_staff_id_fkey(full_name)").eq("status", "pending").order("created_at"),
     isAdmin() ? sb.from("face_templates").select("staff_id, photo, staff:staff!face_templates_staff_id_fkey(full_name)").eq("approved", false).not("photo", "is", null) : Promise.resolve({ data: [] }),
+    sb.from("corrections").select("*, staff:staff!corrections_staff_id_fkey(full_name)").eq("status", "pending").order("created_at"),
   ]);
+  const corrs = cr.data || [];
   const newFaces = fc.data || [];
   if (fl.error) throw fl.error;
   const canEdit = isOwner() || me.can_edit;
@@ -354,9 +467,11 @@ async function viewReview(v) {
   const nice = (d) => new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short" }).format(new Date(`${d}T12:00:00`));
   const flags = fl.data || [], leaves = lv.data || [];
   v.innerHTML = `
-  <div class="hello" style="text-align:center;padding:14px 0 6px"><h1>Review</h1><p>${flags.length} to check · ${leaves.length} leave request${leaves.length === 1 ? "" : "s"}${newFaces.length ? ` · ${newFaces.length} new face${newFaces.length === 1 ? "" : "s"}` : ""}</p></div>
+  <div class="hello" style="text-align:center;padding:14px 0 6px"><h1>Review</h1><p>${flags.length} to check · ${leaves.length} leave request${leaves.length === 1 ? "" : "s"}${corrs.length ? ` · ${corrs.length} missed tap${corrs.length === 1 ? "" : "s"}` : ""}${newFaces.length ? ` · ${newFaces.length} new face${newFaces.length === 1 ? "" : "s"}` : ""}</p></div>
   ${newFaces.length ? `<div class="sect">Faces to approve</div>${newFaces.map((f) => `<div class="card"><div class="row"><div style="display:flex;gap:12px;align-items:center"><img class="selfie" src="${esc(f.photo)}" alt="Face"><div><b>${esc(f.staff?.full_name || "")}</b><div class="muted">Is this really them?</div></div></div>
     <div><button class="btn small" data-a="face-decide" data-id="${f.staff_id}" data-st="approved">Approve</button> <button class="btn danger small" data-a="face-decide" data-id="${f.staff_id}" data-st="rejected">Reject</button></div></div></div>`).join("")}` : ""}
+  ${corrs.length ? `<div class="sect">Missed taps</div>${corrs.map((c) => `<div class="card"><div class="row"><div><b>${esc(c.staff?.full_name || "")}</b><div class="muted">${nice(c.day)} · ${c.in_time ? "In " + hhmm(c.in_time) : ""}${c.in_time && c.out_time ? " · " : ""}${c.out_time ? "Out " + hhmm(c.out_time) : ""}</div><div class="muted">${esc(c.reason)}</div></div>
+    ${canEdit ? `<div><button class="btn small" data-a="corr-decide" data-id="${c.id}" data-st="approved">Approve</button> <button class="btn danger small" data-a="corr-decide" data-id="${c.id}" data-st="rejected">Reject</button></div>` : ""}</div></div>`).join("")}` : ""}
   ${leaves.length ? `<div class="sect">Leave requests</div>${leaves.map((l) => `<div class="card"><div class="row"><div><b>${esc(l.staff?.full_name || "")}</b><div class="muted">${nice(l.from_day)}${l.to_day !== l.from_day ? " – " + nice(l.to_day) : ""}${l.reason ? " · " + esc(l.reason) : ""}</div></div>
     ${isAdmin() ? `<div><button class="btn small" data-a="leave-decide" data-id="${l.id}" data-st="approved">Approve</button> <button class="btn danger small" data-a="leave-decide" data-id="${l.id}" data-st="rejected">Reject</button></div>` : ""}</div></div>`).join("")}` : ""}
   <div class="sect">Check-ins to look at</div>
@@ -383,6 +498,8 @@ async function viewSettings(v) {
     <label class="chk"><input type="radio" name="rmode" value="trial" ${s.trial_mode ? "checked" : ""}> <span><b>Trial</b><br><span class="muted">Problems are only marked for you to review. Nobody is stopped.</span></span></label>
     <label class="chk"><input type="radio" name="rmode" value="strict" ${s.trial_mode ? "" : "checked"}> <span><b>Strict</b><br><span class="muted">A check-in is refused if the location or face is wrong.</span></span></label>
     <label class="chk" style="margin-top:14px"><input type="checkbox" id="faceReq" ${s.face_required ? "checked" : ""}> <span><b>Live selfie and face match</b><br><span class="muted">Staff blink or turn their head, and the face is compared with the registered photo. This is what stops someone using a friend's phone, even if they know the phone passcode.</span></span></label>
+    <label style="margin-top:14px">Late days that count as half a day's pay (0 = off)</label><input type="number" id="lateHalf" min="0" max="31" value="${s.late_to_half_day ?? 3}">
+    <p class="muted">Used only in the salary report.</p>
     <button class="btn full" data-a="save-rules">Save rules</button>
   </div>`;
   await viewOffice(document.getElementById("sOffice"));
@@ -395,7 +512,10 @@ async function viewReport(v) {
   v.innerHTML = `<div class="hello" style="text-align:center;padding:14px 0 6px"><h1>Report</h1><p>Monthly attendance as an Excel file</p></div>
   <div class="card"><label>Month</label><input type="month" id="rpMonth" value="${now}" max="${now}">
     <button class="btn full" data-a="download-report">Download Excel</button>
-    <p class="muted">One sheet with a summary for each person, and one with every day.</p></div>`;
+    <p class="muted">One sheet with a summary for each person, and one with every day.</p></div>
+  ${isOwner() ? `<div class="card"><h3>Salary report</h3><p class="muted" style="margin-top:0">Only you can see this. It uses the salary you set for each person, absences, late days and advances paid.</p>
+    <label>Month</label><input type="month" id="slMonth" value="${now}" max="${now}">
+    <button class="btn full" data-a="download-salary">Download salary Excel</button></div>` : ""}`;
 }
 function loadXlsx() {
   if (window.XLSX) return Promise.resolve();
@@ -416,17 +536,15 @@ async function pagedAttendance(fromISO, toISO) {
   }
   return out;
 }
-async function downloadReport(month) {
-  await loadXlsx();
+async function computeMonth(month, people) {
   const [y, m] = month.split("-").map(Number);
   const first = `${month}-01`;
   const last = new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
   const today = todayStr();
-  const endDay = last < today ? last : today;
   const fromISO = dayStart(first).toISOString();
   const toISO = new Date(dayStart(last).getTime() + 86400000).toISOString();
-  const [stf, att, scheds, hol, lv] = await Promise.all([
-    sb.from("staff").select("*").order("full_name"),
+  const ids = people.map((x) => x.id);
+  const [att, scheds, hol, lv] = await Promise.all([
     pagedAttendance(fromISO, toISO),
     loadSchedules(),
     sb.from("holidays").select("*").gte("day", first).lte("day", last),
@@ -435,19 +553,24 @@ async function downloadReport(month) {
   const tz = settings.timezone || "Asia/Kolkata";
   const dKey = (iso) => new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(new Date(iso));
   const holidays = new Map((hol.data || []).map((h) => [h.day, h.name]));
-  const good = att.filter((r) => r.review_status !== "rejected");
-  const daily = [], summary = [];
-  for (const p of (stf.data || []).filter((x) => x.active || good.some((r) => r.staff_id === x.id))) {
-    const sum = { name: p.full_name, code: p.employee_code || "", work: 0, present: 0, late: 0, absent: 0, leave: 0, field: 0, early: 0, mins: 0 };
-    for (let dt = first; dt <= endDay; dt = new Date(new Date(`${dt}T12:00:00Z`).getTime() + 86400000).toISOString().slice(0, 10)) {
+  const good = att.filter((r) => r.review_status !== "rejected" && ids.includes(r.staff_id));
+  const results = [];
+  for (const p of people) {
+    const sum = { name: p.full_name, code: p.employee_code || "", work: 0, workTotal: 0, present: 0, late: 0, absent: 0, leave: 0, field: 0, early: 0, mins: 0, overtime: 0, upcoming: 0 };
+    const days = [];
+    for (let dt = first; dt <= last; dt = new Date(new Date(`${dt}T12:00:00Z`).getTime() + 86400000).toISOString().slice(0, 10)) {
       const dow = new Date(`${dt}T12:00:00Z`).getUTCDay();
       const sc = scheduleFor(p, scheds, dow);
+      const isHol = holidays.has(dt);
+      const scheduled = !isHol && sc && !sc.is_off;
+      if (scheduled) sum.workTotal++;
+      if (dt > today) { if (scheduled) sum.upcoming++; continue; }
       const rows = good.filter((r) => r.staff_id === p.id && dKey(r.at) === dt);
       const fin = rows.find((r) => r.kind === "in"), fout = [...rows].reverse().find((r) => r.kind === "out");
       const onLeave = (lv.data || []).some((l) => l.staff_id === p.id && l.from_day <= dt && l.to_day >= dt);
       const notes = [...new Set(rows.flatMap((r) => String(r.flag_reason || "").split("; ").filter(Boolean)))];
       let status;
-      if (holidays.has(dt)) status = "Holiday: " + holidays.get(dt);
+      if (isHol) status = "Holiday: " + holidays.get(dt);
       else if (!sc || sc.is_off) status = fin ? "Present (day off)" : "Day off";
       else {
         sum.work++;
@@ -460,11 +583,26 @@ async function downloadReport(month) {
       if (fin && rows.some((r) => r.mode === "field")) sum.field++;
       if (notes.some((n) => n.startsWith("Left early"))) sum.early++;
       let hrs = "";
-      if (fin && fout) { const mm = Math.round((new Date(fout.at) - new Date(fin.at)) / 60000); sum.mins += mm; hrs = Math.round((mm / 60) * 100) / 100; }
-      if (fin || status === "Absent" || status === "Leave" || status === "Late") {
-        daily.push([dt, p.full_name, status, fin ? fmtTime(fin.at) : "", fout ? fmtTime(fout.at) : "", hrs, rows.some((r) => r.mode === "field") ? "Yes" : "", notes.join("; ")]);
+      if (fin && fout) {
+        const mm = Math.round((new Date(fout.at) - new Date(fin.at)) / 60000); sum.mins += mm; hrs = Math.round((mm / 60) * 100) / 100;
+        if (scheduled && sc.start_time && sc.end_time) sum.overtime += Math.max(0, mm - (toMin(sc.end_time) - toMin(sc.start_time)));
       }
+      days.push({ dt, status, fin, fout, hrs, field: rows.some((r) => r.mode === "field"), notes, interesting: !!(fin || status === "Absent" || status === "Leave" || status === "Late") });
     }
+    results.push({ p, sum, days });
+  }
+  return results;
+}
+
+async function downloadReport(month) {
+  await loadXlsx();
+  const stf = await sb.from("staff").select("*").order("full_name");
+  const people = stf.data || [];
+  const res = await computeMonth(month, people);
+  const daily = [], summary = [];
+  for (const { p, sum, days } of res) {
+    if (!p.active && !days.some((d) => d.fin)) continue;
+    for (const d of days) if (d.interesting) daily.push([d.dt, p.full_name, d.status, d.fin ? fmtTime(d.fin.at) : "", d.fout ? fmtTime(d.fout.at) : "", d.hrs, d.field ? "Yes" : "", d.notes.join("; ")]);
     summary.push([sum.name, sum.code, sum.work, sum.present, sum.late, sum.absent, sum.leave, sum.field, sum.early, Math.round((sum.mins / 60) * 10) / 10]);
   }
   const wb = XLSX.utils.book_new();
@@ -478,6 +616,48 @@ async function downloadReport(month) {
 }
 
 // ---------- hours editor (used for the default and for one person) ----------
+async function downloadSalary(month) {
+  if (!isOwner()) throw new Error("Only the owner can download the salary report.");
+  await loadXlsx();
+  const first = `${month}-01`;
+  const [yy, mm] = month.split("-").map(Number);
+  const last = new Date(Date.UTC(yy, mm, 0)).toISOString().slice(0, 10);
+  const [stf, pay, adv] = await Promise.all([
+    sb.from("staff").select("*").eq("active", true).order("full_name"),
+    sb.from("staff_pay").select("*"),
+    sb.from("advances").select("*").gte("day", first).lte("day", last),
+  ]);
+  const res = await computeMonth(month, stf.data || []);
+  const salary = new Map((pay.data || []).map((x) => [x.staff_id, Number(x.monthly_salary) || 0]));
+  const half = Number(settings.late_to_half_day) || 0;
+  const r2 = (n) => Math.round(n * 100) / 100;
+  const rows = res.map(({ p, sum }) => {
+    const sal = salary.get(p.id) || 0;
+    const perDay = sum.workTotal ? sal / sum.workTotal : 0;
+    const absDed = r2(perDay * sum.absent);
+    const lateDed = half ? r2(Math.floor(sum.late / half) * 0.5 * perDay) : 0;
+    const advances = r2((adv.data || []).filter((a) => a.staff_id === p.id).reduce((t, a) => t + Number(a.amount), 0));
+    return [p.full_name, p.position || "", sal, sum.workTotal, sum.present, sum.late, sum.absent, sum.leave, absDed, lateDed, advances, r2(sal - absDed - lateDed - advances)];
+  });
+  const head = ["Name", "Position", "Monthly salary", "Working days", "Present", "Late", "Absent", "Leave (paid)", "Absent deduction", "Late deduction", "Advances paid", "Net payable"];
+  const sumCol = (i) => r2(rows.reduce((t, r) => t + (Number(r[i]) || 0), 0));
+  const ws = XLSX.utils.aoa_to_sheet([head, ...rows, ["Total", "", sumCol(2), "", "", "", "", "", sumCol(8), sumCol(9), sumCol(10), sumCol(11)]]);
+  ws["!cols"] = [{ wch: 24 }, { wch: 18 }, ...Array(10).fill({ wch: 15 })];
+  const note = XLSX.utils.aoa_to_sheet([
+    ["How this is worked out"],
+    ["Absent deduction = monthly salary / working days in the month x absent days."],
+    ["Approved leave is paid. Holidays and days off are not counted as working days."],
+    [half ? `Late deduction = every ${half} late days count as half a day's pay.` : "Late deduction is switched off."],
+    ["Advances paid in the month are taken off the net payable."],
+    ["If the month is not over, absences so far are used and the figures will change."],
+  ]);
+  note["!cols"] = [{ wch: 90 }];
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, "Salary");
+  XLSX.utils.book_append_sheet(wb, note, "Notes");
+  XLSX.writeFile(wb, `Spazio salary ${month}.xlsx`);
+}
+
 function hoursEditorHTML(scopeId, scheds, label) {
   const rows = [];
   for (let i = 0; i < 7; i++) {
@@ -538,7 +718,15 @@ async function viewStaff(v) {
   const { data } = await sb.from("staff").select("*").order("full_name");
   const { data: pend } = await sb.from("devices").select("staff_id").eq("approved", false);
   const waiting = new Set((pend || []).map((x) => x.staff_id));
+  const { data: ntc } = await sb.from("notices").select("*").order("created_at", { ascending: false }).limit(10);
   v.innerHTML = `
+  <div class="card"><h3>Notice for everyone</h3>
+    <label>Title</label><input id="ntTitle" type="text" maxlength="100">
+    <label>Message (optional)</label><textarea id="ntBody" rows="3" maxlength="600" style="width:100%"></textarea>
+    <label class="chk"><input type="checkbox" id="ntPush" checked> <span>Also send to their phones</span></label>
+    <button class="btn full" data-a="post-notice">Post notice</button>
+    ${(ntc || []).length ? `<div style="margin-top:10px">${ntc.map((n) => `<div class="log"><div><b>${esc(n.title)}</b><div class="muted">${niceWhen(n.created_at)}</div></div><button class="btn danger small" data-a="del-notice" data-id="${n.id}">Delete</button></div>`).join("")}</div>` : ""}
+  </div>
   <div class="card"><h3>Add staff</h3>
     <label>Name</label><input id="nName" type="text" autocomplete="off">
     <label>Email (their login)</label><input id="nEmail" type="email" autocomplete="off">
@@ -553,10 +741,13 @@ async function viewStaff(v) {
 }
 
 async function viewPerson(v, id) {
-  const [{ data: p }, scheds, { data: devs }, faceRes] = await Promise.all([
+  const [{ data: p }, scheds, { data: devs }, faceRes, payRes, advRes, docRes] = await Promise.all([
     sb.from("staff").select("*").eq("id", id).single(), loadSchedules(),
     sb.from("devices").select("*").eq("staff_id", id).order("created_at"),
     sb.from("face_templates").select("id, approved").eq("staff_id", id),
+    isOwner() ? sb.from("staff_pay").select("*").eq("staff_id", id).maybeSingle() : Promise.resolve({ data: null }),
+    isOwner() ? sb.from("advances").select("*").eq("staff_id", id).order("day", { ascending: false }).limit(12) : Promise.resolve({ data: [] }),
+    sb.from("staff_documents").select("*").eq("staff_id", id).order("created_at", { ascending: false }),
   ]);
   const faces = (faceRes.data || []).filter((f) => f.approved).length;
   const facesWaiting = (faceRes.data || []).some((f) => !f.approved);
@@ -569,6 +760,28 @@ async function viewPerson(v, id) {
     <div class="chk"><span class="pill ${p.active ? "good" : "bad"}">${p.active ? "Active" : "Paused"}</span></div>
     ${locked ? "" : `<button class="btn ghost small" data-a="toggle-active" data-id="${p.id}" data-active="${p.active}" ${p.id === me.id ? "disabled" : ""}>${p.active ? "Pause access" : "Resume access"}</button>
     <button class="btn ghost small" data-a="reset-pass" data-id="${p.id}">Set new password</button>`}
+  </div>
+  <div class="card"><h3>Profile</h3>
+    <label>Position</label><input id="pfPos" type="text" maxlength="60" value="${esc(p.position || "")}" placeholder="e.g. Sales Executive">
+    <label>Birthday</label><input id="pfBirth" type="date" value="${esc(p.birthday || "")}">
+    <label>Joined on</label><input id="pfJoin" type="date" value="${esc(p.joined_on || "")}">
+    ${locked ? "" : `<button class="btn full" data-a="save-profile" data-id="${p.id}">Save profile</button>`}
+  </div>
+  ${owner ? `<div class="card"><h3>Pay (only you can see this)</h3>
+    <label>Monthly salary</label><input id="payAmt" type="number" min="0" step="0.01" value="${payRes.data ? Number(payRes.data.monthly_salary) : ""}">
+    <button class="btn full" data-a="save-pay" data-id="${p.id}">Save salary</button>
+    <h3 style="margin-top:16px">Advance salary paid</h3>
+    <div class="row" style="gap:8px"><input id="advAmt" type="number" min="0" step="0.01" placeholder="Amount" style="flex:1"><input id="advDay" type="date" value="${todayStr()}" style="flex:1"></div>
+    <input id="advNote" type="text" maxlength="120" placeholder="Note (optional)" style="margin-top:8px">
+    <button class="btn full" data-a="add-advance" data-id="${p.id}">Add advance</button>
+    ${(advRes.data || []).map((a) => `<div class="log"><div><b>${Number(a.amount).toLocaleString("en-IN")}</b><div class="muted">${niceDate(a.day)}${a.note ? " · " + esc(a.note) : ""}</div></div><button class="btn danger small" data-a="del-advance" data-id="${a.id}">Delete</button></div>`).join("")}
+  </div>` : ""}
+  <div class="card"><h3>Documents</h3>
+    ${(docRes.data || []).length ? docRes.data.map((d) => `<div class="log"><span>${esc(d.name)}</span><div><button class="btn small" data-a="open-doc" data-path="${esc(d.path)}">Open</button> <button class="btn danger small" data-a="del-doc" data-id="${d.id}" data-path="${esc(d.path)}">Delete</button></div></div>`).join("") : `<p class="muted">No documents yet.</p>`}
+    <label>Add a document (photo or PDF)</label><input id="docFile" type="file" accept="image/*,application/pdf">
+    <input id="docName" type="text" maxlength="80" placeholder="Name, e.g. ID proof" style="margin-top:8px">
+    <button class="btn full" data-a="upload-doc" data-id="${p.id}">Upload</button>
+    <p class="muted">Only you and this person can open these.</p>
   </div>
   <div class="card"><h3>Phone</h3>
     ${(devs || []).length ? (devs || []).map((d) => `<div class="row" style="padding:6px 0"><div><b>${esc(d.label || "Phone")}</b><div class="muted">Linked ${esc(new Date(d.created_at).toLocaleDateString("en-IN"))} · ${d.approved ? "Approved" : "Waiting for approval"}</div></div>
@@ -648,7 +861,7 @@ document.addEventListener("click", async (e) => {
       renderTab();
     }
     else if (a === "reg-face") {
-      const { registerFace } = await import("./face.js?v=202612090925");
+      const { registerFace } = await import("./face.js?v=202612090941");
       const { list } = await registerFace(el.dataset.name);
       const del = await sb.from("face_templates").delete().eq("staff_id", el.dataset.id);
       if (del.error) throw del.error;
@@ -657,7 +870,7 @@ document.addEventListener("click", async (e) => {
       toast("Face registered");
       renderTab();
     } else if (a === "self-face") {
-      const { registerFace } = await import("./face.js?v=202612090925");
+      const { registerFace } = await import("./face.js?v=202612090941");
       const { list, photo } = await registerFace("");
       const ins = await sb.from("face_templates").insert(list.map((d, i) => ({ staff_id: me.id, descriptor: d, approved: false, photo: i === 0 ? photo : null })));
       if (ins.error) throw ins.error;
@@ -709,11 +922,112 @@ document.addEventListener("click", async (e) => {
         const miss = (act || []).filter((x) => !have.has(x.id)).length;
         if (miss && !confirm(`${miss} staff have no registered face yet. In Strict mode they will not be able to check in. Save anyway?`)) return;
       }
-      const patch = { trial_mode: !strict, face_required: faceReq, updated_at: new Date().toISOString() };
+      const patch = { trial_mode: !strict, face_required: faceReq, late_to_half_day: Math.max(0, Math.floor(Number(document.getElementById("lateHalf").value) || 0)), updated_at: new Date().toISOString() };
       const { error } = await sb.from("settings").update(patch).eq("id", 1);
       if (error) throw error;
       settings = { ...settings, ...patch };
       toast("Rules saved");
+    } else if (a === "download-salary") {
+      el.disabled = true;
+      try { await downloadSalary(document.getElementById("slMonth").value || todayStr().slice(0, 7)); toast("Salary report downloaded"); }
+      finally { el.disabled = false; }
+    } else if (a === "send-corr") {
+      const day = document.getElementById("cDay").value, tin = document.getElementById("cIn").value, tout = document.getElementById("cOut").value, why = document.getElementById("cWhy").value.trim();
+      if (!day) return toast("Pick the day", true);
+      if (day > todayStr()) return toast("That day has not come yet", true);
+      if (!tin && !tout) return toast("Enter the time you missed", true);
+      if (tin && tout && tout <= tin) return toast("Check-out must be after check-in", true);
+      if (!why) return toast("Tell the office what happened", true);
+      const { error } = await sb.from("corrections").insert({ staff_id: me.id, day, in_time: tin || null, out_time: tout || null, reason: why });
+      if (error) throw error;
+      toast("Sent to the office");
+      renderTab();
+    } else if (a === "del-corr") {
+      const { error } = await sb.from("corrections").delete().eq("id", el.dataset.id);
+      if (error) throw error;
+      renderTab();
+    } else if (a === "corr-decide") {
+      el.disabled = true;
+      try {
+        if (el.dataset.st === "approved") await callFn("checkin", { action: "apply_correction", id: el.dataset.id });
+        else {
+          const { error } = await sb.from("corrections").update({ status: "rejected", decided_by: me.id, decided_at: new Date().toISOString() }).eq("id", el.dataset.id);
+          if (error) throw error;
+        }
+        toast(el.dataset.st === "approved" ? "Fixed. The times are added." : "Rejected");
+        renderTab();
+      } finally { el.disabled = false; }
+    } else if (a === "open-doc") {
+      const { data, error } = await sb.storage.from("documents").createSignedUrl(el.dataset.path, 300);
+      if (error) throw error;
+      window.open(data.signedUrl, "_blank");
+    } else if (a === "enable-push") {
+      el.disabled = true;
+      try { await enablePush(); toast("Notifications are on"); renderTab(); } finally { el.disabled = false; }
+    } else if (a === "post-notice") {
+      const title = document.getElementById("ntTitle").value.trim(), body = document.getElementById("ntBody").value.trim();
+      if (!title) return toast("Write a title", true);
+      el.disabled = true;
+      try {
+        const { data, error } = await sb.from("notices").insert({ title, body: body || null, created_by: me.id }).select().single();
+        if (error) throw error;
+        let msg = "Notice posted";
+        if (document.getElementById("ntPush").checked) {
+          const r = await callFn("notify", { action: "notice", id: data.id }).catch(() => null);
+          msg += r ? ` · sent to ${r.sent} phone${r.sent === 1 ? "" : "s"}` : " · phones could not be reached";
+        }
+        toast(msg);
+        renderTab();
+      } finally { el.disabled = false; }
+    } else if (a === "del-notice") {
+      if (!confirm("Delete this notice?")) return;
+      const { error } = await sb.from("notices").delete().eq("id", el.dataset.id);
+      if (error) throw error;
+      renderTab();
+    } else if (a === "save-profile") {
+      const patch = { position: document.getElementById("pfPos").value.trim() || null, birthday: document.getElementById("pfBirth").value || null, joined_on: document.getElementById("pfJoin").value || null };
+      const { error } = await sb.from("staff").update(patch).eq("id", el.dataset.id);
+      if (error) throw error;
+      toast("Profile saved");
+    } else if (a === "save-pay") {
+      const amt = Number(document.getElementById("payAmt").value);
+      if (!(amt >= 0)) return toast("Enter the monthly salary", true);
+      const { error } = await sb.from("staff_pay").upsert({ staff_id: el.dataset.id, monthly_salary: amt });
+      if (error) throw error;
+      toast("Salary saved");
+    } else if (a === "add-advance") {
+      const amount = Number(document.getElementById("advAmt").value), day = document.getElementById("advDay").value;
+      if (!(amount > 0) || !day) return toast("Enter the amount and the date", true);
+      const { error } = await sb.from("advances").insert({ staff_id: el.dataset.id, amount, day, note: document.getElementById("advNote").value.trim() || null });
+      if (error) throw error;
+      toast("Advance added");
+      renderTab();
+    } else if (a === "del-advance") {
+      if (!confirm("Delete this advance?")) return;
+      const { error } = await sb.from("advances").delete().eq("id", el.dataset.id);
+      if (error) throw error;
+      renderTab();
+    } else if (a === "upload-doc") {
+      const f = document.getElementById("docFile").files[0];
+      if (!f) return toast("Choose a file first", true);
+      if (f.size > 8 * 1024 * 1024) return toast("The file is too big (limit 8 MB)", true);
+      const name = document.getElementById("docName").value.trim() || f.name;
+      const path = `${el.dataset.id}/${Date.now()}-${f.name.replace(/[^A-Za-z0-9._-]/g, "_")}`;
+      el.disabled = true;
+      try {
+        const up = await sb.storage.from("documents").upload(path, f, { contentType: f.type || "application/octet-stream" });
+        if (up.error) throw up.error;
+        const { error } = await sb.from("staff_documents").insert({ staff_id: el.dataset.id, name, path });
+        if (error) { await sb.storage.from("documents").remove([path]); throw error; }
+        toast("Document added");
+        renderTab();
+      } finally { el.disabled = false; }
+    } else if (a === "del-doc") {
+      if (!confirm("Delete this document?")) return;
+      await sb.storage.from("documents").remove([el.dataset.path]);
+      const { error } = await sb.from("staff_documents").delete().eq("id", el.dataset.id);
+      if (error) throw error;
+      renderTab();
     } else if (a === "download-report") {
       el.disabled = true;
       try { await downloadReport(document.getElementById("rpMonth").value || todayStr().slice(0, 7)); toast("Report downloaded"); }
@@ -798,6 +1112,7 @@ document.addEventListener("change", async (e) => {
     } catch (err) { toast(err.message, true); }
     return;
   }
+  if (e.target.id === "meMonth") { meMonth = e.target.value || null; renderTab(); return; }
   if (e.target.id === "fieldMode") { document.getElementById("fieldNote").style.display = e.target.checked ? "block" : "none"; return; }
   const off = e.target.closest(".days .off");
   if (off) off.closest(".d").classList.toggle("off", off.checked);

@@ -5,9 +5,10 @@ button,input,select{font:inherit}
 .loading{text-align:center;margin-top:30vh;color:var(--muted)}
 .muted{color:var(--muted);font-size:14px}
 label{display:block;font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);margin:14px 0 6px}
-input[type=text],input[type=email],input[type=password],input[type=number],input[type=time],input[type=date],select{width:100%;padding:13px 14px;border:1px solid var(--line);border-radius:14px;background:#101012;color:var(--text)}
+input[type=text],input[type=email],input[type=password],input[type=number],input[type=time],input[type=date],input[type=month],textarea,select{width:100%;padding:13px 14px;border:1px solid var(--line);border-radius:14px;background:#101012;color:var(--text)}
 input:focus,select:focus{outline:2px solid var(--gold);outline-offset:0}
-input[type=time],input[type=date]{color-scheme:dark}
+input[type=time],input[type=date],input[type=month]{color-scheme:dark}
+textarea{font:inherit;resize:vertical}
 .btn{display:inline-block;border:0;border-radius:14px;padding:13px 18px;background:var(--card2);color:var(--text);font-weight:600;cursor:pointer;border:1px solid var(--line)}
 .btn.full{width:100%;margin-top:16px;background:var(--gold);color:#0a0a0b;border-color:var(--gold)}
 .btn.gold{background:var(--gold);color:#0a0a0b;border-color:var(--gold)}
