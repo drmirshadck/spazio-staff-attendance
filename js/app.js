@@ -361,7 +361,7 @@ async function viewSettings(v) {
   <div class="card"><h3>Check-in rules</h3>
     <label class="chk"><input type="radio" name="rmode" value="trial" ${s.trial_mode ? "checked" : ""}> <span><b>Trial</b><br><span class="muted">Problems are only marked for you to review. Nobody is stopped.</span></span></label>
     <label class="chk"><input type="radio" name="rmode" value="strict" ${s.trial_mode ? "" : "checked"}> <span><b>Strict</b><br><span class="muted">A check-in is refused if the location or face is wrong.</span></span></label>
-    <label class="chk" style="margin-top:14px"><input type="checkbox" id="faceReq" ${s.face_required ? "checked" : ""}> <span><b>Live selfie and face match</b><br><span class="muted">Staff blink or turn their head, and the face is compared with the photos registered at the office (Staff, then the person, then Face).</span></span></label>
+    <label class="chk" style="margin-top:14px"><input type="checkbox" id="faceReq" ${s.face_required ? "checked" : ""}> <span><b>Live selfie and face match</b><br><span class="muted">Staff blink or turn their head, and the face is compared with the registered photo. This is what stops someone using a friend's phone, even if they know the phone passcode.</span></span></label>
     <button class="btn full" data-a="save-rules">Save rules</button>
   </div>`;
   await viewOffice(document.getElementById("sOffice"));
@@ -680,6 +680,7 @@ document.addEventListener("click", async (e) => {
     } else if (a === "save-rules") {
       const strict = document.querySelector('input[name="rmode"][value="strict"]').checked;
       const faceReq = document.getElementById("faceReq").checked;
+      if (strict && !faceReq && !confirm("Without the face match, anyone who knows a staff member's phone passcode could check in for them. Save Strict anyway? (Cancel, then tick the face match.)")) return;
       if (strict && faceReq) {
         const [{ data: act }, { data: fc }] = await Promise.all([sb.from("staff").select("id").eq("active", true).neq("role", "owner"), sb.from("face_templates").select("staff_id")]);
         const have = new Set((fc || []).map((x) => x.staff_id));
