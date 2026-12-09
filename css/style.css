@@ -32,6 +32,7 @@ header.top .hmark{width:26px;height:auto;display:block}
 header.top .hstaff{margin:0;padding:0;font-size:11px}
 header.top button{background:var(--card);border:1px solid var(--line);color:var(--muted);border-radius:999px;padding:8px 14px;font-size:13px;cursor:pointer}
 main{max-width:720px;margin:0 auto;padding:8px 20px 130px}
+main:last-child{padding-bottom:40px}
 
 /* floating dock */
 nav.tabs{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(14px + env(safe-area-inset-bottom));width:calc(100% - 28px);max-width:420px;background:#18181bee;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid var(--line);border-radius:26px;display:flex;padding:6px;z-index:5;box-shadow:0 12px 40px #000a}

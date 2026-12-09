@@ -104,7 +104,9 @@ function checkinCardHTML(devices, mine) {
     <div id="fieldNote" style="display:none"><input type="text" id="fieldText" placeholder="Where are you going?" maxlength="300"></div></div>
   </div></section>`;
 }
+const SECURE_MSG = "Phone linking needs the secure address (https). It will work as soon as the secure link is ready.";
 async function doLinkPhone(btn) {
+  if (!window.isSecureContext || !window.PublicKeyCredential) return toast(SECURE_MSG, true);
   btn.disabled = true;
   try {
     const opts = await callFn("checkin", { action: "reg_options" });
@@ -117,6 +119,7 @@ async function doLinkPhone(btn) {
   } finally { btn.disabled = false; }
 }
 async function doPunch(btn) {
+  if (!window.isSecureContext || !window.PublicKeyCredential) return toast(SECURE_MSG, true);
   btn.disabled = true;
   const msg = document.getElementById("punchMsg");
   try {
@@ -185,7 +188,7 @@ function renderShell() {
   app.innerHTML = `
   <header class="top"><div class="hb"><img class="hmark" src="assets/logo-mark-white.png" alt="Spazio"><span class="hstaff">STAFF</span></div><button data-a="signout">Sign out</button></header>
   <main id="view"></main>
-  <nav class="tabs">${tabs.map(([k, l]) => `<button data-tab="${k}" class="${tab === k ? "on" : ""}">${ICON[k]}<span>${l}</span></button>`).join("")}</nav>`;
+  ${tabs.length > 1 ? `<nav class="tabs">${tabs.map(([k, l]) => `<button data-tab="${k}" class="${tab === k ? "on" : ""}">${ICON[k]}<span>${l}</span></button>`).join("")}</nav>` : ""}`;
   renderTab();
 }
 
