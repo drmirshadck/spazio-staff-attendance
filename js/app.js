@@ -17,6 +17,26 @@ const isOwner = () => me?.role === "owner";
 const isAdmin = () => isOwner() || me?.can_manage_staff;
 const canView = () => isOwner() || me?.can_view_all;
 
+const isStandalone = () => window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
+const installBtn = () => (isStandalone() ? "" : `<button class="btn ghost small install" data-a="install">Install app</button>`);
+async function doInstall() {
+  if (window.__installEvt) {
+    const e = window.__installEvt; window.__installEvt = null;
+    e.prompt();
+    await e.userChoice.catch(() => {});
+    return;
+  }
+  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent);
+  const box = document.createElement("div");
+  box.id = "inst";
+  box.innerHTML = `<div class="inst-card"><h3>Install Spazio Staff</h3>
+    ${ios ? `<ol><li>Tap the <b>Share</b> button (the square with an arrow) at the bottom of Safari.</li><li>Scroll down and tap <b>Add to Home Screen</b>.</li><li>Tap <b>Add</b>.</li></ol><p class="muted">On an iPhone this only works in Safari.</p>`
+          : `<ol><li>Tap the browser menu (the three dots).</li><li>Tap <b>Install app</b> or <b>Add to Home screen</b>.</li><li>Tap <b>Install</b>.</li></ol><p class="muted">Use Chrome on Android for the best result.</p>`}
+    <button class="btn full" type="button">Got it</button></div>`;
+  box.addEventListener("click", (ev) => { if (ev.target === box || ev.target.closest("button")) box.remove(); });
+  document.body.appendChild(box);
+}
+
 function toast(msg, bad = false) {
   const t = document.getElementById("toast");
   t.textContent = msg;
@@ -183,7 +203,8 @@ function renderLogin(message = "") {
     <label for="pw">Password</label><input id="pw" type="password" autocomplete="current-password" required>
     <button class="btn full" type="submit">Sign in</button>
     <div class="err" id="loginErr">${esc(message)}</div>
-  </form></div></div>`;
+  </form>
+  <div style="text-align:center;margin-top:18px">${installBtn()}</div></div></div>`;
   document.getElementById("loginForm").addEventListener("submit", async (e) => {
     e.preventDefault();
     const btn = e.target.querySelector("button");
@@ -205,7 +226,7 @@ function renderShell() {
   if (canView() && (isOwner() || me.can_download)) tabs.push(["report", "Report"]);
   if (isAdmin()) tabs.push(["settings", "Settings"]);
   app.innerHTML = `
-  <header class="top"><div class="hb"><img class="hmark" src="assets/logo-mark-white.png" alt="Spazio"><span class="hstaff">STAFF</span></div><button data-a="signout">Sign out</button></header>
+  <header class="top"><div class="hb"><img class="hmark" src="assets/logo-mark-white.png" alt="Spazio"><span class="hstaff">STAFF</span></div><div class="hr">${installBtn()}<button data-a="signout">Sign out</button></div></header>
   <main id="view"></main>
   ${tabs.length > 1 ? `<nav class="tabs">${tabs.map(([k, l]) => `<button data-tab="${k}" class="${tab === k ? "on" : ""}">${ICON[k]}<span>${l}</span></button>`).join("")}</nav>` : ""}`;
   renderTab();
@@ -610,7 +631,8 @@ document.addEventListener("click", async (e) => {
   const a = el.dataset.a;
   const view = document.getElementById("view");
   try {
-    if (a === "signout") { await sb.auth.signOut(); me = null; renderLogin(); }
+    if (a === "install") await doInstall();
+    else if (a === "signout") { await sb.auth.signOut(); me = null; renderLogin(); }
     else if (a === "link-phone") await doLinkPhone(el);
     else if (a === "punch") await doPunch(el);
     else if (a === "approve-device") {

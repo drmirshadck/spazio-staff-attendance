@@ -38,5 +38,11 @@
     setTimeout(function () { if (s.parentNode) s.remove(); }, 4500);
   })();
 </script>
+<script>
+  if ("serviceWorker" in navigator) window.addEventListener("load", function () { navigator.serviceWorker.register("sw.js").catch(function () {}); });
+  window.__installEvt = null;
+  window.addEventListener("beforeinstallprompt", function (e) { e.preventDefault(); window.__installEvt = e; var b = document.querySelector("[data-a=install]"); if (b) b.hidden = false; });
+  window.addEventListener("appinstalled", function () { window.__installEvt = null; document.querySelectorAll("[data-a=install]").forEach(function (b) { b.remove(); }); });
+</script>
 </body>
 </html>

@@ -133,3 +133,10 @@ input[type=radio]{width:20px;height:20px;accent-color:var(--gold);flex:none}
 .chk span b{font-weight:600}
 nav.tabs button{min-width:0}
 nav.tabs button span{white-space:nowrap}
+
+/* ---- install ---- */
+header.top .hr{display:flex;gap:8px;align-items:center}
+.btn.install{background:var(--gold);color:#0a0a0b;border-color:var(--gold);border-radius:999px;padding:8px 14px;font-size:13px}
+#inst{position:fixed;inset:0;z-index:80;background:#000a;display:flex;align-items:flex-end;justify-content:center;padding:16px}
+.inst-card{background:var(--card);border:1px solid var(--line);border-radius:24px;padding:22px;width:100%;max-width:420px}
+.inst-card ol{padding-left:20px;line-height:1.7}
