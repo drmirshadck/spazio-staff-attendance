@@ -3,8 +3,8 @@
   "short_name": "Spazio Staff",
   "start_url": "./",
   "display": "standalone",
-  "background_color": "#0a0a0b",
-  "theme_color": "#0a0a0b",
+  "background_color": "#050507",
+  "theme_color": "#050507",
   "icons": [
     {
       "src": "assets/icon-192.png",
