@@ -33,3 +33,7 @@ alter table public.settings add column if not exists car_rate numeric not null d
 -- admin can change a trip amount
 alter table public.travel_logs add column if not exists amount_override numeric;
 create policy travel_admin_update on public.travel_logs for update to authenticated using (has_perm('manage_staff')) with check (has_perm('manage_staff'));
+
+-- table permissions
+grant select, insert, update, delete on public.travel_logs to authenticated;
+grant all on public.travel_logs to service_role;
