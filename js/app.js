@@ -193,7 +193,7 @@ async function doPunch(btn) {
     let face = null;
     if (settings?.face_required) {
       if (msg) msg.textContent = "Opening the camera…";
-      const { liveFace } = await import("./face.js?v=202612221138");
+      const { liveFace } = await import("./face.js?v=202612221145");
       face = await liveFace();
     }
     const field = document.getElementById("fieldMode")?.checked;
@@ -501,12 +501,14 @@ async function uploadTravelPhoto(inputId, tag) {
   return path;
 }
 const kmFmt = (n) => (Math.round(Number(n) * 10) / 10).toLocaleString("en-IN");
-function tripLine(t, withName) {
+const tripAmt = (t) => (t.end_km == null ? 0 : t.amount_override != null ? Number(t.amount_override) : (Number(t.end_km) - Number(t.start_km)) * Number(t.rate || 0));
+function tripLine(t, withName, admin) {
   const dist = t.end_km != null ? Number(t.end_km) - Number(t.start_km) : null;
-  const amt = dist != null && t.rate ? ` · ₹${Math.round(dist * t.rate).toLocaleString("en-IN")}` : "";
+  const a = tripAmt(t);
+  const amt = dist != null && (a || t.amount_override != null) ? ` · ₹${Math.round(a).toLocaleString("en-IN")}${t.amount_override != null ? " (changed)" : ""}` : "";
   return `<div class="log" style="align-items:flex-start"><div><b>${esc(new Date(t.day + "T00:00:00").toLocaleDateString("en-IN", { day: "numeric", month: "short" }))}${withName ? " · " + esc(withName) : ""}</b>
     <div class="muted">${t.vehicle === "car" ? "🚗" : "🏍️"} ${kmFmt(t.start_km)} → ${t.end_km != null ? kmFmt(t.end_km) : "…"}${t.purpose ? " · " + esc(t.purpose) : ""}</div>
-    <div>${t.start_photo ? `<button class="btn small" data-a="open-travel" data-path="${esc(t.start_photo)}">Start photo</button> ` : ""}${t.end_photo ? `<button class="btn small" data-a="open-travel" data-path="${esc(t.end_photo)}">End photo</button>` : ""}</div></div>
+    <div>${t.start_photo ? `<button class="btn small" data-a="open-travel" data-path="${esc(t.start_photo)}">Start photo</button> ` : ""}${t.end_photo ? `<button class="btn small" data-a="open-travel" data-path="${esc(t.end_photo)}">End photo</button> ` : ""}${admin && dist != null ? `<button class="btn ghost small" data-a="set-amount" data-id="${t.id}" data-amt="${Math.round(a)}" data-over="${t.amount_override != null ? 1 : 0}">Change amount</button>` : ""}</div></div>
     <div style="text-align:right">${dist != null ? `<b>${kmFmt(dist)} km</b>${amt}` : `<span class="pill warn">On the way</span>`}</div></div>`;
 }
 async function viewTravel(v) {
@@ -518,7 +520,7 @@ async function viewTravel(v) {
   const open = (openRows || [])[0];
   const done = (data || []).filter((t) => t.end_km != null);
   const km = done.reduce((a, t) => a + (Number(t.end_km) - Number(t.start_km)), 0);
-  const amt = done.reduce((a, t) => a + (Number(t.end_km) - Number(t.start_km)) * Number(t.rate || 0), 0);
+  const amt = done.reduce((a, t) => a + tripAmt(t), 0);
   const nowM = todayStr().slice(0, 7);
   v.innerHTML = `
   ${open ? `<div class="card"><h3>Finish your trip</h3><p class="muted">${open.vehicle === "car" ? "Car" : "Bike"} · started ${kmFmt(open.start_km)} km${open.purpose ? " · " + esc(open.purpose) : ""}</p>
@@ -552,8 +554,8 @@ async function viewTravelAll(v) {
   ${ids.length ? ids.map((id) => {
     const rows = by[id], done = rows.filter((t) => t.end_km != null);
     const km = done.reduce((a, t) => a + (Number(t.end_km) - Number(t.start_km)), 0);
-    const amt = done.reduce((a, t) => a + (Number(t.end_km) - Number(t.start_km)) * Number(t.rate || 0), 0);
-    return `<div class="card"><h3>${esc(name[id] || "Staff")}</h3><div class="log"><span>${done.length === 1 ? "1 trip" : done.length + " trips"}</span><b>${kmFmt(km)} km${amt ? " · ₹" + Math.round(amt).toLocaleString("en-IN") : ""}</b></div>${rows.map((t) => tripLine(t)).join("")}</div>`;
+    const amt = done.reduce((a, t) => a + tripAmt(t), 0);
+    return `<div class="card"><h3>${esc(name[id] || "Staff")}</h3><div class="log"><span>${done.length === 1 ? "1 trip" : done.length + " trips"}</span><b>${kmFmt(km)} km${amt ? " · ₹" + Math.round(amt).toLocaleString("en-IN") : ""}</b></div>${rows.map((t) => tripLine(t, false, isAdmin())).join("")}</div>`;
   }).join("") : `<div class="card"><p class="muted" style="margin:0">No trips this month.</p></div>`}`;
 }
 
@@ -1055,7 +1057,7 @@ document.addEventListener("click", async (e) => {
       renderTab();
     }
     else if (a === "reg-face") {
-      const { registerFace } = await import("./face.js?v=202612221138");
+      const { registerFace } = await import("./face.js?v=202612221145");
       const { list } = await registerFace(el.dataset.name);
       const del = await sb.from("face_templates").delete().eq("staff_id", el.dataset.id);
       if (del.error) throw del.error;
@@ -1064,7 +1066,7 @@ document.addEventListener("click", async (e) => {
       toast("Face registered");
       renderTab();
     } else if (a === "self-face") {
-      const { registerFace } = await import("./face.js?v=202612221138");
+      const { registerFace } = await import("./face.js?v=202612221145");
       const { list, photo } = await registerFace("");
       const ins = await sb.from("face_templates").insert(list.map((d, i) => ({ staff_id: me.id, descriptor: d, approved: false, photo: i === 0 ? photo : null })));
       if (ins.error) throw ins.error;
@@ -1200,6 +1202,15 @@ document.addEventListener("click", async (e) => {
       const { data, error } = await sb.storage.from("travel").createSignedUrl(el.dataset.path, 300);
       if (error) throw error;
       window.open(data.signedUrl, "_blank");
+    } else if (a === "set-amount") {
+      const r = prompt("Total amount for this trip (₹). Leave empty to go back to the automatic amount.", el.dataset.amt);
+      if (r === null) return;
+      const val = r.trim() === "" ? null : Number(r);
+      if (val !== null && !(val >= 0)) return toast("Enter a number", true);
+      const { error } = await sb.from("travel_logs").update({ amount_override: val }).eq("id", el.dataset.id);
+      if (error) throw error;
+      toast(val === null ? "Back to automatic" : "Amount changed");
+      renderTab();
     } else if (a === "start-trip") {
       const km = Number(document.getElementById("trStart").value);
       if (!(km >= 0) || !document.getElementById("trStart").value) return toast("Enter the speedometer reading", true);

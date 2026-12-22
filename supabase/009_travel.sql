@@ -29,3 +29,7 @@ create policy travel_files_delete on storage.objects for delete to authenticated
 alter table public.travel_logs add column if not exists vehicle text not null default 'bike';
 alter table public.settings add column if not exists bike_rate numeric not null default 5;
 alter table public.settings add column if not exists car_rate numeric not null default 12;
+
+-- admin can change a trip amount
+alter table public.travel_logs add column if not exists amount_override numeric;
+create policy travel_admin_update on public.travel_logs for update to authenticated using (has_perm('manage_staff')) with check (has_perm('manage_staff'));
