@@ -193,7 +193,7 @@ async function doPunch(btn) {
     let face = null;
     if (settings?.face_required) {
       if (msg) msg.textContent = "Opening the camera…";
-      const { liveFace } = await import("./face.js?v=202612092033");
+      const { liveFace } = await import("./face.js?v=202612221134");
       face = await liveFace();
     }
     const field = document.getElementById("fieldMode")?.checked;
@@ -258,8 +258,8 @@ function renderLogin(message = "") {
 }
 
 const PAGES = {
-  team: "Team today", month: "My month", leave: "Leave", corr: "Missed a tap", notices: "Notices", docs: "My documents", profile: "My profile",
-  review: "Review", staff: "Staff", report: "Reports", salary: "Salary", rules: "Check-in rules", office: "Office location", hours: "Hours and holidays",
+  team: "Team today", travel: "Travel", month: "My month", leave: "Leave", corr: "Missed a tap", notices: "Notices", docs: "My documents", profile: "My profile",
+  review: "Review", travelall: "Travel records", staff: "Staff", report: "Reports", salary: "Salary", rules: "Check-in rules", office: "Office location", hours: "Hours and holidays",
 };
 function renderShell() {
   app.innerHTML = `<div id="hdr"></div><main id="view"></main>`;
@@ -276,8 +276,8 @@ async function renderTab() {
   if (map) { map.remove(); map = null; }
   v.innerHTML = `<p class="muted">Loading…</p>`;
   try {
-    const f = { home: viewHome, team: viewTeam, month: viewMonth, leave: viewLeave, corr: viewCorr, notices: viewNotices, docs: viewDocs, profile: viewProfile,
-      review: viewReview, staff: viewStaff, report: viewReport, salary: viewSalary, rules: viewRules, office: viewOffice, hours: viewHours }[tab] || viewHome;
+    const f = { home: viewHome, team: viewTeam, month: viewMonth, leave: viewLeave, corr: viewCorr, notices: viewNotices, docs: viewDocs, travel: viewTravel, profile: viewProfile,
+      review: viewReview, travelall: viewTravelAll, staff: viewStaff, report: viewReport, salary: viewSalary, rules: viewRules, office: viewOffice, hours: viewHours }[tab] || viewHome;
     await f(v);
   } catch (e) { v.innerHTML = `<div class="card err">${esc(e.message)}</div>`; }
 }
@@ -333,11 +333,13 @@ async function viewHome(v) {
     tileHTML("leave", "🏖️", "Leave", "Ask for leave", 0, i++),
     tileHTML("corr", "🛠️", "Missed a tap", "Fix a time", 0, i++),
     tileHTML("notices", "🔔", "Notices", "From the office", nt, i++),
+    ...(me.travel_allowed ? [tileHTML("travel", "🚗", "Travel", "Kms and photos", 0, i++)] : []),
     tileHTML("docs", "📄", "Documents", "Your files", 0, i++),
     tileHTML("profile", "🙂", "My profile", "Phone alerts", 0, i++),
   ];
   const office = [];
   if (canView()) office.push(tileHTML("review", "🚩", "Review", "To check", review, i++));
+  if (canView()) office.push(tileHTML("travelall", "🚗", "Travel records", "Kms by person", 0, i++));
   if (isAdmin()) office.push(tileHTML("staff", "🧑‍💼", "Staff", "People", 0, i++));
   if (canView() && (isOwner() || me.can_download)) office.push(tileHTML("report", "📊", "Reports", "Excel files", 0, i++));
   if (isAdmin()) office.push(...(isOwner() ? [tileHTML("salary", "💰", "Salary", "Pay and advances", 0, i++)] : []), tileHTML("rules", "🛡️", "Rules", "Trial or strict", 0, i++), tileHTML("office", "📍", "Office", "Location", 0, i++), tileHTML("hours", "⏰", "Hours", "And holidays", 0, i++));
@@ -475,6 +477,83 @@ async function viewCorr(v) {
 async function viewDocs(v) {
   const { data } = await sb.from("staff_documents").select("*").eq("staff_id", me.id).order("created_at", { ascending: false });
   v.innerHTML = `<div class="card">${(data || []).length ? data.map((d) => `<div class="log"><span>${esc(d.name)}</span><button class="btn small" data-a="open-doc" data-path="${esc(d.path)}">Open</button></div>`).join("") : `<p class="muted" style="margin:0">Nothing here yet. The office can add your documents.</p>`}</div>`;
+}
+
+
+// ---------- TRAVEL ----------
+async function shrinkPhoto(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = url; });
+    const k = Math.min(1, 1400 / Math.max(img.width, img.height));
+    const c = document.createElement("canvas"); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+    c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+    return await new Promise((ok) => c.toBlob(ok, "image/jpeg", 0.8));
+  } finally { URL.revokeObjectURL(url); }
+}
+async function uploadTravelPhoto(inputId, tag) {
+  const f = document.getElementById(inputId).files[0];
+  if (!f) throw new Error("Take a photo of the speedometer first");
+  const blob = await shrinkPhoto(f);
+  const path = `${me.id}/${Date.now()}-${tag}.jpg`;
+  const up = await sb.storage.from("travel").upload(path, blob, { contentType: "image/jpeg" });
+  if (up.error) throw up.error;
+  return path;
+}
+const kmFmt = (n) => (Math.round(Number(n) * 10) / 10).toLocaleString("en-IN");
+function tripLine(t, withName) {
+  const dist = t.end_km != null ? Number(t.end_km) - Number(t.start_km) : null;
+  const amt = dist != null && t.rate ? ` · ₹${Math.round(dist * t.rate).toLocaleString("en-IN")}` : "";
+  return `<div class="log" style="align-items:flex-start"><div><b>${esc(new Date(t.day + "T00:00:00").toLocaleDateString("en-IN", { day: "numeric", month: "short" }))}${withName ? " · " + esc(withName) : ""}</b>
+    <div class="muted">${kmFmt(t.start_km)} → ${t.end_km != null ? kmFmt(t.end_km) : "…"}${t.purpose ? " · " + esc(t.purpose) : ""}</div>
+    <div>${t.start_photo ? `<button class="btn small" data-a="open-travel" data-path="${esc(t.start_photo)}">Start photo</button> ` : ""}${t.end_photo ? `<button class="btn small" data-a="open-travel" data-path="${esc(t.end_photo)}">End photo</button>` : ""}</div></div>
+    <div style="text-align:right">${dist != null ? `<b>${kmFmt(dist)} km</b>${amt}` : `<span class="pill warn">On the way</span>`}</div></div>`;
+}
+async function viewTravel(v) {
+  if (!meMonth) meMonth = todayStr().slice(0, 7);
+  const [y, m] = meMonth.split("-").map(Number);
+  const from = `${meMonth}-01`, to = `${y}-${String(m).padStart(2, "0")}-${String(new Date(y, m, 0).getDate()).padStart(2, "0")}`;
+  const { data } = await sb.from("travel_logs").select("*").eq("staff_id", me.id).gte("day", from).lte("day", to).order("day", { ascending: false }).order("created_at", { ascending: false });
+  const { data: openRows } = await sb.from("travel_logs").select("*").eq("staff_id", me.id).is("end_km", null).order("created_at", { ascending: false }).limit(1);
+  const open = (openRows || [])[0];
+  const done = (data || []).filter((t) => t.end_km != null);
+  const km = done.reduce((a, t) => a + (Number(t.end_km) - Number(t.start_km)), 0);
+  const amt = done.reduce((a, t) => a + (Number(t.end_km) - Number(t.start_km)) * Number(t.rate || 0), 0);
+  const nowM = todayStr().slice(0, 7);
+  v.innerHTML = `
+  ${open ? `<div class="card"><h3>Finish your trip</h3><p class="muted">Started ${kmFmt(open.start_km)} km${open.purpose ? " · " + esc(open.purpose) : ""}</p>
+    <label>Speedometer reading now (km)</label><input id="trEnd" type="number" inputmode="decimal" min="${open.start_km}" step="0.1">
+    <label>Photo of the speedometer</label><input id="trEndPhoto" type="file" accept="image/*" capture="environment">
+    <button class="btn full" data-a="end-trip" data-id="${open.id}" data-start="${open.start_km}">End trip</button></div>`
+  : `<div class="card"><h3>Start a trip</h3>
+    <label>Speedometer reading now (km)</label><input id="trStart" type="number" inputmode="decimal" min="0" step="0.1">
+    <label>Photo of the speedometer</label><input id="trStartPhoto" type="file" accept="image/*" capture="environment">
+    <label>Where or why (optional)</label><input id="trWhy" type="text" maxlength="80" placeholder="e.g. Site visit, Feroke">
+    <button class="btn full" data-a="start-trip">Start trip</button></div>`}
+  <div class="card"><label>Month</label><input type="month" id="meMonth" value="${meMonth}" max="${nowM}">
+    <div class="log"><span>Total this month</span><b>${kmFmt(km)} km${amt ? " · ₹" + Math.round(amt).toLocaleString("en-IN") : ""}</b></div>
+    ${(data || []).length ? data.map((t) => tripLine(t)).join("") : `<p class="muted" style="margin:0">No trips this month.</p>`}</div>`;
+}
+async function viewTravelAll(v) {
+  if (!meMonth) meMonth = todayStr().slice(0, 7);
+  const [y, m] = meMonth.split("-").map(Number);
+  const from = `${meMonth}-01`, to = `${y}-${String(m).padStart(2, "0")}-${String(new Date(y, m, 0).getDate()).padStart(2, "0")}`;
+  const [{ data }, { data: ppl }] = await Promise.all([
+    sb.from("travel_logs").select("*").gte("day", from).lte("day", to).order("day", { ascending: false }).order("created_at", { ascending: false }),
+    sb.from("staff").select("id, full_name").order("full_name"),
+  ]);
+  const name = Object.fromEntries((ppl || []).map((p) => [p.id, p.full_name]));
+  const by = {};
+  (data || []).forEach((t) => { (by[t.staff_id] = by[t.staff_id] || []).push(t); });
+  const nowM = todayStr().slice(0, 7);
+  const ids = Object.keys(by);
+  v.innerHTML = `<div class="card"><label>Month</label><input type="month" id="meMonth" value="${meMonth}" max="${nowM}"></div>
+  ${ids.length ? ids.map((id) => {
+    const rows = by[id], done = rows.filter((t) => t.end_km != null);
+    const km = done.reduce((a, t) => a + (Number(t.end_km) - Number(t.start_km)), 0);
+    const amt = done.reduce((a, t) => a + (Number(t.end_km) - Number(t.start_km)) * Number(t.rate || 0), 0);
+    return `<div class="card"><h3>${esc(name[id] || "Staff")}</h3><div class="log"><span>${done.length === 1 ? "1 trip" : done.length + " trips"}</span><b>${kmFmt(km)} km${amt ? " · ₹" + Math.round(amt).toLocaleString("en-IN") : ""}</b></div>${rows.map((t) => tripLine(t)).join("")}</div>`;
+  }).join("") : `<div class="card"><p class="muted" style="margin:0">No trips this month.</p></div>`}`;
 }
 
 // ---------- MY PROFILE (and phone alerts) ----------
@@ -885,6 +964,8 @@ async function viewPerson(v, id) {
     <label>Position</label><input id="pfPos" type="text" maxlength="60" value="${esc(p.position || "")}" placeholder="e.g. Sales Executive">
     <label>Birthday</label><input id="pfBirth" type="date" value="${esc(p.birthday || "")}">
     <label>Joined on</label><input id="pfJoin" type="date" value="${esc(p.joined_on || "")}">
+    <label class="chk"><input type="checkbox" id="pfTravel" ${p.travel_allowed ? "checked" : ""}> <span>Travel allowance (can record kms with speedometer photos)</span></label>
+    <label>Travel rate per km (optional, ₹)</label><input id="pfRate" type="number" min="0" step="0.5" value="${p.travel_rate || 0}">
     ${locked ? "" : `<button class="btn full" data-a="save-profile" data-id="${p.id}">Save profile</button>`}
   </div>
   <div class="card"><h3>Documents</h3>
@@ -972,7 +1053,7 @@ document.addEventListener("click", async (e) => {
       renderTab();
     }
     else if (a === "reg-face") {
-      const { registerFace } = await import("./face.js?v=202612092033");
+      const { registerFace } = await import("./face.js?v=202612221134");
       const { list } = await registerFace(el.dataset.name);
       const del = await sb.from("face_templates").delete().eq("staff_id", el.dataset.id);
       if (del.error) throw del.error;
@@ -981,7 +1062,7 @@ document.addEventListener("click", async (e) => {
       toast("Face registered");
       renderTab();
     } else if (a === "self-face") {
-      const { registerFace } = await import("./face.js?v=202612092033");
+      const { registerFace } = await import("./face.js?v=202612221134");
       const { list, photo } = await registerFace("");
       const ins = await sb.from("face_templates").insert(list.map((d, i) => ({ staff_id: me.id, descriptor: d, approved: false, photo: i === 0 ? photo : null })));
       if (ins.error) throw ins.error;
@@ -1113,8 +1194,34 @@ document.addEventListener("click", async (e) => {
       if (error) throw error;
       if (el.dataset.path) await sb.storage.from("notices").remove([el.dataset.path]);
       renderTab();
+    } else if (a === "open-travel") {
+      const { data, error } = await sb.storage.from("travel").createSignedUrl(el.dataset.path, 300);
+      if (error) throw error;
+      window.open(data.signedUrl, "_blank");
+    } else if (a === "start-trip") {
+      const km = Number(document.getElementById("trStart").value);
+      if (!(km >= 0) || !document.getElementById("trStart").value) return toast("Enter the speedometer reading", true);
+      el.disabled = true;
+      try {
+        const photo = await uploadTravelPhoto("trStartPhoto", "start");
+        const { error } = await sb.from("travel_logs").insert({ staff_id: me.id, day: todayStr(), purpose: document.getElementById("trWhy").value.trim() || null, start_km: km, start_photo: photo, rate: me.travel_rate || 0 });
+        if (error) { await sb.storage.from("travel").remove([photo]).catch(() => {}); throw error; }
+        toast("Trip started");
+        renderTab();
+      } finally { el.disabled = false; }
+    } else if (a === "end-trip") {
+      const km = Number(document.getElementById("trEnd").value);
+      if (!document.getElementById("trEnd").value || km < Number(el.dataset.start)) return toast("The reading must be more than the start (" + el.dataset.start + ")", true);
+      el.disabled = true;
+      try {
+        const photo = await uploadTravelPhoto("trEndPhoto", "end");
+        const { error } = await sb.from("travel_logs").update({ end_km: km, end_photo: photo }).eq("id", el.dataset.id);
+        if (error) throw error;
+        toast("Trip saved: " + kmFmt(km - Number(el.dataset.start)) + " km");
+        renderTab();
+      } finally { el.disabled = false; }
     } else if (a === "save-profile") {
-      const patch = { position: document.getElementById("pfPos").value.trim() || null, birthday: document.getElementById("pfBirth").value || null, joined_on: document.getElementById("pfJoin").value || null };
+      const patch = { position: document.getElementById("pfPos").value.trim() || null, birthday: document.getElementById("pfBirth").value || null, joined_on: document.getElementById("pfJoin").value || null, travel_allowed: document.getElementById("pfTravel").checked, travel_rate: Number(document.getElementById("pfRate").value) || 0 };
       const { error } = await sb.from("staff").update(patch).eq("id", el.dataset.id);
       if (error) throw error;
       toast("Profile saved");
