@@ -24,3 +24,8 @@ insert into storage.buckets (id, name, public) values ('travel', 'travel', false
 create policy travel_files_read on storage.objects for select to authenticated using (bucket_id = 'travel' and (public.has_perm('view_all') or (storage.foldername(name))[1] = auth.uid()::text));
 create policy travel_files_insert on storage.objects for insert to authenticated with check (bucket_id = 'travel' and (storage.foldername(name))[1] = auth.uid()::text);
 create policy travel_files_delete on storage.objects for delete to authenticated using (bucket_id = 'travel' and public.has_perm('manage_staff'));
+
+-- vehicle and rates
+alter table public.travel_logs add column if not exists vehicle text not null default 'bike';
+alter table public.settings add column if not exists bike_rate numeric not null default 5;
+alter table public.settings add column if not exists car_rate numeric not null default 12;

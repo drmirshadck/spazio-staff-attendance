@@ -193,7 +193,7 @@ async function doPunch(btn) {
     let face = null;
     if (settings?.face_required) {
       if (msg) msg.textContent = "Opening the camera…";
-      const { liveFace } = await import("./face.js?v=202612221134");
+      const { liveFace } = await import("./face.js?v=202612221138");
       face = await liveFace();
     }
     const field = document.getElementById("fieldMode")?.checked;
@@ -505,7 +505,7 @@ function tripLine(t, withName) {
   const dist = t.end_km != null ? Number(t.end_km) - Number(t.start_km) : null;
   const amt = dist != null && t.rate ? ` · ₹${Math.round(dist * t.rate).toLocaleString("en-IN")}` : "";
   return `<div class="log" style="align-items:flex-start"><div><b>${esc(new Date(t.day + "T00:00:00").toLocaleDateString("en-IN", { day: "numeric", month: "short" }))}${withName ? " · " + esc(withName) : ""}</b>
-    <div class="muted">${kmFmt(t.start_km)} → ${t.end_km != null ? kmFmt(t.end_km) : "…"}${t.purpose ? " · " + esc(t.purpose) : ""}</div>
+    <div class="muted">${t.vehicle === "car" ? "🚗" : "🏍️"} ${kmFmt(t.start_km)} → ${t.end_km != null ? kmFmt(t.end_km) : "…"}${t.purpose ? " · " + esc(t.purpose) : ""}</div>
     <div>${t.start_photo ? `<button class="btn small" data-a="open-travel" data-path="${esc(t.start_photo)}">Start photo</button> ` : ""}${t.end_photo ? `<button class="btn small" data-a="open-travel" data-path="${esc(t.end_photo)}">End photo</button>` : ""}</div></div>
     <div style="text-align:right">${dist != null ? `<b>${kmFmt(dist)} km</b>${amt}` : `<span class="pill warn">On the way</span>`}</div></div>`;
 }
@@ -521,13 +521,14 @@ async function viewTravel(v) {
   const amt = done.reduce((a, t) => a + (Number(t.end_km) - Number(t.start_km)) * Number(t.rate || 0), 0);
   const nowM = todayStr().slice(0, 7);
   v.innerHTML = `
-  ${open ? `<div class="card"><h3>Finish your trip</h3><p class="muted">Started ${kmFmt(open.start_km)} km${open.purpose ? " · " + esc(open.purpose) : ""}</p>
+  ${open ? `<div class="card"><h3>Finish your trip</h3><p class="muted">${open.vehicle === "car" ? "Car" : "Bike"} · started ${kmFmt(open.start_km)} km${open.purpose ? " · " + esc(open.purpose) : ""}</p>
     <label>Speedometer reading now (km)</label><input id="trEnd" type="number" inputmode="decimal" min="${open.start_km}" step="0.1">
     <label>Photo of the speedometer</label><input id="trEndPhoto" type="file" accept="image/*" capture="environment">
     <button class="btn full" data-a="end-trip" data-id="${open.id}" data-start="${open.start_km}">End trip</button></div>`
   : `<div class="card"><h3>Start a trip</h3>
     <label>Speedometer reading now (km)</label><input id="trStart" type="number" inputmode="decimal" min="0" step="0.1">
     <label>Photo of the speedometer</label><input id="trStartPhoto" type="file" accept="image/*" capture="environment">
+    <label>Vehicle</label><select id="trVeh"><option value="bike">Bike (₹${settings.bike_rate ?? 5} per km)</option><option value="car">Car (₹${settings.car_rate ?? 12} per km)</option></select>
     <label>Where or why (optional)</label><input id="trWhy" type="text" maxlength="80" placeholder="e.g. Site visit, Feroke">
     <button class="btn full" data-a="start-trip">Start trip</button></div>`}
   <div class="card"><label>Month</label><input type="month" id="meMonth" value="${meMonth}" max="${nowM}">
@@ -681,6 +682,8 @@ async function viewRules(v) {
     <label class="chk"><input type="radio" name="rmode" value="strict" ${s.trial_mode ? "" : "checked"}> <span><b>Strict</b><br><span class="muted">A check-in is refused if the location or face is wrong.</span></span></label>
     <label class="chk" style="margin-top:14px"><input type="checkbox" id="faceReq" ${s.face_required ? "checked" : ""}> <span><b>Live selfie and face match</b><br><span class="muted">Staff blink or turn their head, and the face is compared with the registered photo. This is what stops someone using a friend's phone, even if they know the phone passcode.</span></span></label>
     <label style="margin-top:14px">Late days that count as half a day's pay (0 = off)</label><input type="number" id="lateHalf" min="0" max="31" value="${s.late_to_half_day ?? 3}">
+    <label style="margin-top:14px">Travel rate per km: bike (₹)</label><input type="number" id="bikeRate" min="0" step="0.5" value="${s.bike_rate ?? 5}">
+    <label>Travel rate per km: car (₹)</label><input type="number" id="carRate" min="0" step="0.5" value="${s.car_rate ?? 12}">
     <p class="muted">Used only in the salary report.</p>
     <button class="btn full" data-a="save-rules">Save rules</button>
   </div>`;
@@ -965,7 +968,6 @@ async function viewPerson(v, id) {
     <label>Birthday</label><input id="pfBirth" type="date" value="${esc(p.birthday || "")}">
     <label>Joined on</label><input id="pfJoin" type="date" value="${esc(p.joined_on || "")}">
     <label class="chk"><input type="checkbox" id="pfTravel" ${p.travel_allowed ? "checked" : ""}> <span>Travel allowance (can record kms with speedometer photos)</span></label>
-    <label>Travel rate per km (optional, ₹)</label><input id="pfRate" type="number" min="0" step="0.5" value="${p.travel_rate || 0}">
     ${locked ? "" : `<button class="btn full" data-a="save-profile" data-id="${p.id}">Save profile</button>`}
   </div>
   <div class="card"><h3>Documents</h3>
@@ -1053,7 +1055,7 @@ document.addEventListener("click", async (e) => {
       renderTab();
     }
     else if (a === "reg-face") {
-      const { registerFace } = await import("./face.js?v=202612221134");
+      const { registerFace } = await import("./face.js?v=202612221138");
       const { list } = await registerFace(el.dataset.name);
       const del = await sb.from("face_templates").delete().eq("staff_id", el.dataset.id);
       if (del.error) throw del.error;
@@ -1062,7 +1064,7 @@ document.addEventListener("click", async (e) => {
       toast("Face registered");
       renderTab();
     } else if (a === "self-face") {
-      const { registerFace } = await import("./face.js?v=202612221134");
+      const { registerFace } = await import("./face.js?v=202612221138");
       const { list, photo } = await registerFace("");
       const ins = await sb.from("face_templates").insert(list.map((d, i) => ({ staff_id: me.id, descriptor: d, approved: false, photo: i === 0 ? photo : null })));
       if (ins.error) throw ins.error;
@@ -1114,7 +1116,7 @@ document.addEventListener("click", async (e) => {
         const miss = (act || []).filter((x) => !have.has(x.id)).length;
         if (miss && !confirm(`${miss} staff have no registered face yet. In Strict mode they will not be able to check in. Save anyway?`)) return;
       }
-      const patch = { trial_mode: !strict, face_required: faceReq, late_to_half_day: Math.max(0, Math.floor(Number(document.getElementById("lateHalf").value) || 0)), updated_at: new Date().toISOString() };
+      const patch = { trial_mode: !strict, face_required: faceReq, late_to_half_day: Math.max(0, Math.floor(Number(document.getElementById("lateHalf").value) || 0)), bike_rate: Math.max(0, Number(document.getElementById("bikeRate").value) || 0), car_rate: Math.max(0, Number(document.getElementById("carRate").value) || 0), updated_at: new Date().toISOString() };
       const { error } = await sb.from("settings").update(patch).eq("id", 1);
       if (error) throw error;
       settings = { ...settings, ...patch };
@@ -1204,7 +1206,7 @@ document.addEventListener("click", async (e) => {
       el.disabled = true;
       try {
         const photo = await uploadTravelPhoto("trStartPhoto", "start");
-        const { error } = await sb.from("travel_logs").insert({ staff_id: me.id, day: todayStr(), purpose: document.getElementById("trWhy").value.trim() || null, start_km: km, start_photo: photo, rate: me.travel_rate || 0 });
+        const { error } = await sb.from("travel_logs").insert({ staff_id: me.id, day: todayStr(), purpose: document.getElementById("trWhy").value.trim() || null, start_km: km, start_photo: photo, vehicle: document.getElementById("trVeh").value, rate: Number(document.getElementById("trVeh").value === "car" ? settings.car_rate ?? 12 : settings.bike_rate ?? 5) });
         if (error) { await sb.storage.from("travel").remove([photo]).catch(() => {}); throw error; }
         toast("Trip started");
         renderTab();
@@ -1221,7 +1223,7 @@ document.addEventListener("click", async (e) => {
         renderTab();
       } finally { el.disabled = false; }
     } else if (a === "save-profile") {
-      const patch = { position: document.getElementById("pfPos").value.trim() || null, birthday: document.getElementById("pfBirth").value || null, joined_on: document.getElementById("pfJoin").value || null, travel_allowed: document.getElementById("pfTravel").checked, travel_rate: Number(document.getElementById("pfRate").value) || 0 };
+      const patch = { position: document.getElementById("pfPos").value.trim() || null, birthday: document.getElementById("pfBirth").value || null, joined_on: document.getElementById("pfJoin").value || null, travel_allowed: document.getElementById("pfTravel").checked };
       const { error } = await sb.from("staff").update(patch).eq("id", el.dataset.id);
       if (error) throw error;
       toast("Profile saved");
